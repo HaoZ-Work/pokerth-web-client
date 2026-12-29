@@ -1,5 +1,7 @@
 # Poker Lab v0.2
 
+[独立评测、Codex 与 Claude 对赛报告](eval/README.md)
+
 私人机器人训练与复盘，基于 PokerTH Web Client 2.1.12-web.46（上游 1db855c）。使用现有 Node 模块和 pg，单独启动训练服务。原来的代理和多人服务器无需运行。无真钱、模型调用、广告或第三方分析上传。
 
 ## 使用
