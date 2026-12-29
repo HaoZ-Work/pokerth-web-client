@@ -40,6 +40,10 @@ try {
   await p.locator('#cf-blind').fill('50');
   await p.locator('#cf-raise-every').fill('2');
   await p.locator('[data-skill="' + level + '"]').click();
+  if (level === 'master') {
+    await p.locator('#lab-lineup').selectOption('mix');
+    assert(await p.locator('#lab-roster').isVisible());
+  }
   await p.waitForTimeout(500);
   await shot('settings');
   const sid = await p.evaluate(() => {
@@ -166,6 +170,15 @@ try {
     assert.equal(row.players, x.n);
     assert.equal(meta.bots.length, n - 1);
     assert(meta.bots.every((b) => b.skill === level));
+    if (level === 'master') {
+      assert.equal(new Set(meta.bots.map((b) => b.arch)).size, 5);
+      assert.equal(meta.policy, 'master-v1');
+      assert.deepEqual(
+        meta.decisions.map((d) => d.seat),
+        moves.filter((a) => a.seat !== 1).map((a) => a.seat),
+      );
+      assert(meta.decisions.every((d) => d.why));
+    }
     assert.deepEqual(
       hand.board.filter((v) => v != null),
       x.board,
@@ -219,6 +232,11 @@ try {
   await p.locator('.entry').first().click();
   await p.locator('#record h3').first().waitFor();
   assert.match(await p.locator('#record').innerText(), new RegExp('最终第 ' + last.place + ' 名'));
+  if (level === 'master') {
+    assert.match(await p.locator('#record').innerText(), /大师/);
+    assert(await p.locator('#record .finding').isVisible());
+    assert(await p.locator('#causes').isVisible());
+  }
   await shot('record');
   assert.deepEqual(errors, []);
   console.log('PASS', { sid, level, place: last.place, hands: rows.length, allMoves, decisions });

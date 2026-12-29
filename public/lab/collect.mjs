@@ -1,3 +1,4 @@
+import './roster.mjs';
 import { drain, upload } from './sync.mjs';
 
 const links = [...document.querySelectorAll('.screen > .header')].map((header) => {
@@ -26,12 +27,16 @@ window.pokerLab = {
       const t = server.table;
       const bots = server.players
         .filter((p) => p.isBot)
-        .map(({ name, skill, arch }) => ({ name, skill, arch }));
+        .map(({ id, name, skill, arch }) => {
+          const { hands, entered, raises } = t.observations[id];
+          return { name, skill, arch, prior: { hands, entered, raises } };
+        });
       const levels = new Set(bots.map((b) => b.skill));
       meta = {
         started: new Date().toISOString(),
         bots,
-        policy: levels.has('expert') ? 'expert-v1' : 'classic',
+        decisions: [],
+        policy: levels.has('master') ? 'master-v1' : levels.has('expert') ? 'expert-v1' : 'classic',
         startMoney: server.cfg.startMoney,
         raiseEvery: server.cfg.raiseEvery,
         raiseMode: server.cfg.raiseMode,
@@ -45,6 +50,12 @@ window.pokerLab = {
     }
     if (meta && ['showdown', 'endOfHandHide'].includes(ev.type)) {
       const end = server._stackOf(server.meId);
+      meta.finish =
+        ev.type === 'endOfHandHide'
+          ? 'uncontested'
+          : ev.results.some((r) => r.playerId === server.meId)
+            ? 'showdown'
+            : 'folded';
       meta.net = end - meta.stack;
       meta.endStack = end;
       const remaining = server.table.players.filter((p) => p.stack > 0);
@@ -95,6 +106,9 @@ window.pokerLab = {
       setTimeout(verify, 3000);
     };
     verify();
+  },
+  note(seat, why) {
+    meta?.decisions.push({ seat, why });
   },
   settledWinner() {
     return meta?.winnerId ?? null;

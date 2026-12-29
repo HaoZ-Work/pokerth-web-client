@@ -65,6 +65,9 @@ export class OfflineTable {
     // Use the caller's objects directly (live references) — augment, don't clone.
     this.players = opts.players;
     this.players.forEach(p=>{ p.isBot=!!p.isBot; if(p.in===undefined) p.in=true; });
+    // Session-local public counts. No hole cards or bot configuration.
+    this.observations = Object.fromEntries(this.players.map(p=>[p.id,
+      {hands:0,entered:0,raises:0,faced:0,folds:0,post:0,bets:0}]));
     this.baseSB = opts.smallBlind || 10;
     this.raiseEvery = opts.raiseEvery || 7;       // every N hands (mode 1) or N minutes (mode 2)
     this.raiseMode    = opts.raiseMode    || 1;   // 1 = every N hands, 2 = every N minutes
@@ -148,7 +151,7 @@ export class OfflineTable {
     const sbP = order[sbPos % n], bbP = order[(bbPos)%n];
     this.h = {
       board:[], deck:makeDeck(this.rng), hole:{}, street:'preflop',
-      lines:{}, committed:{}, streetCommit:{}, folded:{}, allin:{}, inHand:{},
+      history:[], lines:{}, committed:{}, streetCommit:{}, folded:{}, allin:{}, inHand:{},
       currentBet:0, minRaise:bb, sbP, bbP, results:null,
       noReraise: new Set(),  // ids barred from re-raising (closed action faced an incomplete all-in)
       aggressorId: bbP.id   // last player to bet/raise; BB is the preflop aggressor by default
@@ -241,7 +244,9 @@ export class OfflineTable {
     }));
     const invested=this.h.committed[p.id];
     const deadMoney=legal.pot-invested-opponents.reduce((sum,q)=>sum+q.committed,0);
-    this.onEvent({ type:'turn', opponents,invested,deadMoney, playerId:p.id, isBot:p.isBot, gameState:this.h.street, legal,
+    const publicStats=Object.fromEntries(opponents.map(q=>[q.id,{...this.observations[q.id]}]));
+    const publicLine=this.h.history.map(item=>({...item}));
+    this.onEvent({ type:'turn', opponents,invested,deadMoney,publicStats,publicLine, playerId:p.id, isBot:p.isBot, gameState:this.h.street, legal,
       board:this.h.board.slice(), hole:this.h.hole[p.id].slice(), stack:p.stack,
       numActive, numPlayers: order.length, posFromButton,
       stackBB: this.bb>0 ? p.stack/this.bb : 0,
@@ -298,6 +303,9 @@ export class OfflineTable {
       this.h.needsToAct.delete(p.id);
       kind = this.h.allin[p.id] ? ACT.ALLIN : (toCall>0?ACT.RAISE:ACT.BET);
     }
+    const kindOfMove=kind===ACT.FOLD?'fold':paid>toCall?'bet':paid?'call':'check';
+    this.h.history.push({id:p.id,cards:this.h.board.length,kind:kindOfMove,
+      faced:toCall>0,size:paid/Math.max(1,this._pot()-paid),to:this.h.streetCommit[p.id]});
     const line=this.h.lines[p.id];
     if(this.h.street==='preflop'){
       if(paid>0) line.entered=true;
@@ -405,6 +413,15 @@ export class OfflineTable {
   }
 
   _finishHand(){
+    for(const p of this.h._order){
+      const o=this.observations[p.id], line=this.h.lines[p.id];
+      o.hands++; o.entered+=Number(line.entered); o.raises+=Number(line.opened);
+    }
+    for(const a of this.h.history){
+      const o=this.observations[a.id];
+      if(a.faced){o.faced++;if(a.kind==='fold')o.folds++;}
+      if(a.cards>0){o.post++;if(a.kind==='bet')o.bets++;}
+    }
     if(this.h) this.h._pendingId = null;   // close the turn: late timeout acts become no-ops
     const busted=this.players.filter(p=>p.in && p.stack<=0);
     busted.forEach(p=>{ p.in=false; this.onEvent({type:'eliminated', playerId:p.id}); });

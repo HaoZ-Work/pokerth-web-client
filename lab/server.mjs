@@ -133,7 +133,7 @@ async function serve(req, res) {
       await pool.query(`SELECT id,session_key AS sid,game_no AS game,hand_no AS num,played_at AS at,
       source,hero,players AS n,position AS pos,big_blind AS bb,net::float8, vpip,pfr,won,showdown AS sd,
       raises,calls,all_in,place,record->'hand'->'Seat_1_Card_1' AS a,record->'hand'->'Seat_1_Card_2' AS b,
-      record->'hand'->'Seat_1_Cash' AS stack, record->'meta'->>'skill' AS skill
+      record->'hand'->'Seat_1_Cash' AS stack, record->'meta'->>'skill' AS skill,record->'meta'->>'finish' AS finish
       FROM training_hand ORDER BY played_at,session_key,game_no,hand_no`);
     return send(data.rows);
   }

@@ -284,6 +284,8 @@ const ASSETS = [
   '/modules/offline/engine.mjs',
   '/modules/offline/bots.mjs',
   '/modules/offline/expert.mjs',
+  '/modules/offline/master.mjs',
+  '/modules/offline/ranges.mjs',
   '/modules/offline/proto.mjs',
   '/modules/offline/server.mjs',
   '/modules/offline/index.mjs',

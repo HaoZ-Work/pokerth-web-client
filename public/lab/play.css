@@ -113,3 +113,59 @@ body #s-connect {
   background: #00795819;
   border-radius: 9px;
 }
+#cf-skill-pills {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin-bottom: 10px;
+}
+#cf-skill-pills .cf-preset .cfp-n {
+  font-size: clamp(12px, 3.55vw, 15px);
+  white-space: nowrap;
+}
+#lab-roster[hidden] {
+  display: none !important;
+}
+#lab-roster {
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--inset);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 14px;
+}
+#lab-roster label {
+  font-size: 14px;
+  font-weight: 600;
+}
+#lab-roster select {
+  font-size: 16px;
+  min-width: 0;
+  width: 100%;
+  padding: 7px;
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+}
+#lab-roster p,
+#lab-seats {
+  grid-column: 1/-1;
+  margin: 0;
+  font: 13px/1.6 system-ui;
+  color: var(--text);
+}
+#lab-seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 7px;
+}
+#lab-seats:empty {
+  display: none;
+}
+#lab-seats label {
+  display: grid;
+  font-size: 12px;
+  gap: 4px;
+}

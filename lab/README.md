@@ -99,3 +99,53 @@ node lab/match-test.mjs expert
 | 十人桌，过牌或弃牌对 9 名专家 | 120 | 被动座位进前三 27 次 |
 
 以上数字基于本版规则、列出的随机种子和特定盲注赛制。更换盲注速度、起始筹码或对手构成会改变结果。引擎修正了短筹码大盲不足额、其余人全押时仍要求已覆盖下注的玩家跟注或弃牌的问题。
+
+## 大师档与赛后归因
+
+新浏览器默认使用大师档。已有用户继续使用保存的难度，可以在创建牌桌时手动切换。混合桌每五个座位随机排列一次五种风格。也可选择全桌单一风格或逐座指定，设置保存在当前浏览器。大师模式禁用上游指定下一手发 AA 的彩蛋。
+
+| 风格 | 练习重点 |
+| --- | --- |
+| 稳健型 | 早位收紧，保留强牌价值 |
+| 紧凶型 | 主动开池与再加注，利用位置 |
+| 松凶型 | 扩大后位范围，争取弃牌与半诈唬 |
+| 防守型 | 更宽的跟注范围，控制底池和抓诈唬 |
+| 高压型 | 更高的反加频率和更大的极化下注 |
+
+### 输入和判断
+
+[决策源码](../public/modules/offline/master.mjs)只接收当前座位的局面、风格、独立随机源和牌型评估函数。引擎保留发牌权。机器人可观察本手已经发生的操作、牌面、各座位筹码，以及本场此前的入池、加注、面对下注弃牌和翻后进攻次数。小样本向初始值收缩。换场后重新统计。没有跨场身份追踪或模型服务。
+
+[生成脚本](build-ranges.mjs)从本地牌型评估器生成 169 类起手牌查表，包含对八档范围的单挑全押模拟权益。多人时根据位置、跟注价格、筹码深度、对手行为和出局风险调整。翻牌后用已公开的每轮行动给各个可能组合加权，采样时排除重复牌。单挑河牌遍历全部可用组合，概率取决于对手范围假设。
+
+参考了 [GTOpen](https://github.com/MatthewPDingle/GTOpen) 的分位置范围与玩家画像、[MIT Pokerbots pbots_calc](https://github.com/mitpokerbots/pbots_calc) 的范围胜率计算，以及 [Pluribus 研究介绍](https://ai.meta.com/blog/pluribus-first-ai-to-beat-pros-in-6-player-poker/) 对不同下注尺度的讨论。此处用原有引擎和本地计算自行实现，未装入外部求解器或预训练模型。所有范围、筹码风险和下注策略均为近似，未求解多人均衡。
+
+### 怎样复盘
+
+首页「筹码从哪里来」把非摊牌、摊牌、持平及不完整历史记录分类。点击一手后，机器人动作下方显示实际触发的策略分支，底部可以核对各座位此前的入池与加注样本。历史数据没有策略分支时留空。对于河牌前全押、仅两名未弃牌玩家且双方均有公开底牌的场景，按最后下注轮重新计算实际对局底池份额，平分计一半。翻牌前模拟 12,000 次，翻牌和转牌枚举剩余发牌。该数值只解释实际对手牌下的运气因素，评估当时的决策还需要考虑当时未知的对手范围。
+
+### 可复现测试
+
+```sh
+node lab/master-test.mjs
+node lab/expert-test.mjs
+# With the isolated test server and Playwright installed
+node lab/roster-test.mjs
+node lab/match-test.mjs master
+node lab/browser-test.mjs
+# Rebuild the generated preflop matrix only when needed
+node lab/build-ranges.mjs
+```
+
+[对赛脚本](league.mjs)以风格、比赛数、总人数、起始种子和模式为参数。默认一半座位为指定风格的大师，一半为专家。各自独立决策，无信息共享，逐场轮换座位，起始筹码 3,000，盲注从 10/20 开始，每 8 手翻倍。每手检查筹码守恒，每次检查动作合法。每行的冠军占比是所有该风格座位合计的比例，等水平时基准为 50%。不同时期使用不同的种子组，避免仅在调参样本上验收。
+
+```bash
+i=0
+for style in rock tag lag station maniac; do
+  node lab/league.mjs "$style" 420 6 $((122000+1000*i))
+  node lab/league.mjs "$style" 800 10 $((132000+1000*i))
+  i=$((i+1))
+done
+node lab/league.mjs mix 150 6 40000 fold
+node lab/league.mjs mix 120 10 40200 fold
+```

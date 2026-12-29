@@ -1,3 +1,5 @@
+import { styles } from '../modules/offline/master.mjs';
+import { allInShare, attribution, cause, moves, reasons } from './analysis.mjs';
 import { upload, drain } from './sync.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -30,6 +32,7 @@ const names = {
   easy: '简单',
   normal: '普通',
   hard: '困难',
+  master: '大师',
   expert: '专家',
   mixed: '混合',
   tag: '紧凶',
@@ -230,6 +233,20 @@ function render() {
         );
       })
       .join('') + '<small>位置按当手在场人数计算。少量样本仅供观察。</small>';
+  $('causes').innerHTML = attribution(filtered)
+    .map(
+      ({ name, n, bb }) =>
+        '<div><strong>' +
+        name +
+        '</strong><span>' +
+        n +
+        ' 手</span><b class="' +
+        tone(bb) +
+        '">' +
+        money(bb) +
+        '</b></div>',
+    )
+    .join('');
   const groups = [[], [], []];
   const history = new Map();
   for (const r of filtered) {
@@ -336,7 +353,32 @@ async function inspect(id) {
           '</p>',
       );
     if (r.place) lines.push('<p>最终第 ' + r.place + ' 名</p>');
-    let stage = -1;
+    const share = allInShare(hand, actions);
+    const reason = cause(r);
+    const lastBet = actions.filter((a) => a.seat === 1 && moves.has(a.action)).at(-1);
+    let note = '';
+    if (reason === '对手弃牌')
+      note = lastBet
+        ? '对手在' + ['翻牌前', '翻牌', '转牌', '河牌'][lastBet.beRo] + '弃牌，未进入摊牌。'
+        : '其他人弃牌，直接获得盲注。';
+    if (share)
+      note =
+        '按双方实际亮牌，' +
+        ['翻牌前', '翻牌', '转牌'][share.street] +
+        '全押时你的预期底池份额为 ' +
+        ratio(share.fraction, 1) +
+        '（' +
+        (share.street ? '穷举 ' + share.count + ' 种发牌' : '模拟 12,000 次') +
+        '，平分计一半）。这是事后对比，不能单独判断决策对错。';
+    lines.push(
+      '<section class="finding"><strong>' +
+        reason +
+        '</strong>' +
+        (note ? '<p>' + note + '</p>' : '') +
+        '</section>',
+    );
+    let stage = -1,
+      botIndex = 0;
     for (const a of actions) {
       if (a.beRo !== stage) {
         stage = a.beRo;
@@ -349,6 +391,8 @@ async function inspect(id) {
         );
       }
       const person = players.find((p) => p.seat === a.seat)?.player;
+      const botMove = a.seat !== 1 && moves.has(a.action) ? meta?.decisions?.[botIndex++] : null;
+      const explanation = botMove?.seat === a.seat ? reasons[botMove.why] : null;
       const show = ['shows', 'has'].includes(a.action)
         ? card(hand['Seat_' + a.seat + '_Card_1']) + card(hand['Seat_' + a.seat + '_Card_2'])
         : '';
@@ -357,6 +401,7 @@ async function inspect(id) {
           (a.seat === 1 ? 'gain' : '') +
           '"><span>' +
           esc(person) +
+          (explanation ? '<small class="intent">' + esc(explanation) + '</small>' : '') +
           (a.seat === 1 ? '（你）' : '') +
           '</span><span>' +
           (a.ms == null ? '' : '<small>' + Number(a.ms / 1000).toFixed(1) + ' 秒　</small>') +
@@ -373,10 +418,19 @@ async function inspect(id) {
           meta.bots
             .map(
               (b) =>
-                '<div class="move">' +
+                '<div class="move"><span>' +
                 esc(b.name) +
-                '<span>' +
-                esc(names[b.arch] || '—') +
+                (b.prior?.hands
+                  ? '<small class="intent">此前 ' +
+                    Number(b.prior.hands) +
+                    ' 手 · 入池 ' +
+                    ratio(b.prior.entered, b.prior.hands) +
+                    ' · 加注 ' +
+                    ratio(b.prior.raises, b.prior.hands) +
+                    '</small>'
+                  : '') +
+                '</span><span>' +
+                esc((b.skill === 'master' ? styles[b.arch]?.title : names[b.arch]) || '—') +
                 ' · ' +
                 esc(names[b.skill] || '—') +
                 '</span></div>',

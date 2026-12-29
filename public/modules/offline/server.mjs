@@ -9,6 +9,7 @@
  * The user's create-form settings (NetGameInfo) drive the table.
  */
 import { OfflineTable, ACT, bestHand } from './engine.mjs';
+import { styles } from './master.mjs';
 import { decide, pickArchetype } from './bots.mjs';
 import { buildMessage, parseClientFrame, encode, packed, readFields, TYPE } from './proto.mjs';
 import { createAchievements } from '../achievements/index.mjs';
@@ -54,7 +55,7 @@ export class FakeServer {
     this.pace    = opts.pace || ((fn)=>fn());
     this.rng     = opts.rng  || Math.random;
     this.botPool = opts.botPool || [];
-    this.botSkill = opts.botSkill || 'mixed';   // 'easy'|'normal'|'hard'|'mixed'|'expert'
+    this.botSkill = opts.botSkill || 'mixed';
     // Pause entre les mains (parité QML PauseBetweenHands) : callback LU EN
     // DIRECT à chaque fin de main (l'option peut être basculée en cours de
     // partie). Quand elle rend vrai, nextHand attend resumeNextHand().
@@ -216,18 +217,38 @@ export class FakeServer {
     // selector applies at bot-fill time; fall back to the connect-time value.
     let skill = this.botSkill;
     try { if (typeof localStorage !== 'undefined') { const s = localStorage.getItem('pth_offline_skill'); if (s) skill = s; } } catch (e) {}
-    if (skill === 'mixed' || (skill!=='easy' && skill!=='normal' && skill!=='hard' && skill!=='expert')){
+    if (skill==='master') {
+      // Snapshot the table once, even if another tab changes its settings.
+      if(!this.masterSeats){
+        const ids=Object.keys(styles);
+        let selected='mix',custom=[];
+        try {
+          selected=localStorage.getItem('lab.roster')||'mix';
+          custom=JSON.parse(localStorage.getItem('lab.seats')||'[]');
+        } catch {}
+        this.masterSeats=[];
+        for(let i=0;i<9;i++){
+          if(i%ids.length===0)for(let j=ids.length-1;j>0;j--){
+            const k=Math.floor(this.rng()*(j+1));[ids[j],ids[k]]=[ids[k],ids[j]];
+          }
+          this.masterSeats.push(ids.includes(selected)?selected:
+            selected==='custom'&&Array.isArray(custom)&&ids.includes(custom[i])?custom[i]:ids[i%ids.length]);
+        }
+      }
+    }
+    if (skill === 'mixed' || (skill!=='easy' && skill!=='normal' && skill!=='hard' && skill!=='expert' && skill!=='master')){
       const r = this.rng();                          // varied table: ~30% easy, ~50% normal, ~20% hard
       skill = r < 0.30 ? 'easy' : (r < 0.80 ? 'normal' : 'hard');
     }
-    const style = pickArchetype(this.rng,skill);
+    const style = skill==='master'?{arch:this.masterSeats[id-2],aggr:.65}:pickArchetype(this.rng,skill);
     // Pick a name that MATCHES the drawn archetype (entry[2]); fall back to any
     // free name, then to the whole pool if everything's taken.
     let entry;
     if(this.botPool.length){
       const match = this.botPool.filter(b=>!this._used.has(b[0]) && b[2]===style.arch);
       const free  = this.botPool.filter(b=>!this._used.has(b[0]));
-      const pool  = match.length ? match : (free.length ? free : this.botPool);
+      const sameStyle=this.botPool.filter(b=>b[2]===style.arch);
+      const pool  = match.length ? match : skill==='master' && sameStyle.length ? sameStyle : (free.length ? free : this.botPool);
       const picked = pool[Math.floor(this.rng()*pool.length)];
       // When the table is larger than the unique-name pool we fall back to the
       // whole pool, which can re-pick an already-used name. Suffix the seat id
@@ -243,6 +264,7 @@ export class FakeServer {
 
   _onStartRequest(){
     if(this.started) return;
+    this.masterSeats=null;
     const target = Math.max(2, this.cfg.maxPlayers || 2);
     while(this.players.length < target){
       const b = this._pickBot();
@@ -254,6 +276,9 @@ export class FakeServer {
       // _barrelStreet sont l'état par-main, remis à zéro au handStart.
       const _barrelOn = (b.skill !== 'easy') && (b.arch !== 'station');
       this.botCfg[b.id] = { aggr:b.aggr, rng:this.rng, skill:b.skill, arch:b.arch, callMargin:b.callMargin, bluffMul:b.bluffMul, entryEq:b.entryEq, openMul:b.openMul, _barrelOn, _barrels:0, _barrelStreet:null, _hadDraw:false };
+      // Each master bot draws its simulations from a private stream.
+      // Its decisions never consume the deck generator directly.
+      if(b.skill==='master')this.botCfg[b.id].rng=_mulberry32(Math.floor(this.rng()*4294967296));
       this._send('GamePlayerJoined',[[1,0,this.gameId],[2,0,b.id],[3,0,0]]);
       this._info(b.id);
     }
@@ -470,6 +495,7 @@ export class FakeServer {
     // /dealmeaces : la prochaine main sert AA au joueur — une seule fois par
     // partie. Réponse d'un bot : « 🤫 » (chat) ; retenté → réaction « 🤨 ».
     if(low==='/dealmeaces'){
+      if(this.masterSeats)return; // No arranged deals in the measured mode.
       const bs=(this.players||[]).filter(p=>p.isBot);
       const bot=bs.length?bs[Math.floor(this._rrng()*bs.length)]:null;
       if(!this._eggAcesUsed && this.started && this.table){
@@ -580,6 +606,7 @@ export class FakeServer {
           // + decide), hence every seeded game, unchanged.
           this.rng();
           var d=decide(ev,this.botCfg[ev.playerId]);
+          if(d.why)globalThis.pokerLab?.note?.(ev.playerId, d.why);
           var _think=(ev.gameState==='preflop' ? 10 : 7)*_g, _tb=this.table;
           this._reactBotTurn(ev, d, _gap + _think);   // réaction calée sur le highlight différé
           this.pace(()=>{ if(this.stopped||!this.table||this.table!==_tb) return; this.table.act(ev.playerId,d.action,d.amountTo); }, _gap + _think);

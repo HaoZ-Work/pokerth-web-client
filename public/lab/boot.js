@@ -5,6 +5,7 @@ try {
     bak_auto: '0',
     nick: 'Hero',
     offline_nick: 'Hero',
+    offline_skill: 'master',
   })) {
     if (!localStorage.getItem('pth_' + k)) localStorage.setItem('pth_' + k, v);
   }
