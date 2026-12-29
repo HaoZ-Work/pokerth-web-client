@@ -418,11 +418,14 @@ function onHandStart(sub) {
           var _pid3 = S.seats[_sp3];
           if (_hlActive(_pid3) && S._seatStackAtHandStart[_pid3] != null) _hlStacks[_hlSeatOf(_pid3)] = S._seatStackAtHandStart[_pid3];
         }
+        // The UI's smallBlind is updated later to detect level changes.
+        // Persist this deal's actual blind, including the first hand of a new level.
+        const loggedBlind = Proto.u32(sub, 4) || S.smallBlind || 0;
         window._handlog.onHandStart({
           handID: S.handNum,
           dealerSeat: _hlSeatOf(_hlDealerPid),
-          sbSeat: _hlSeatOf(_hlSbPid), sbAmount: S.smallBlind || 0,
-          bbSeat: _hlSeatOf(_hlBbPid), bbAmount: (S.smallBlind || 0) * 2,
+          sbSeat: _hlSeatOf(_hlSbPid), sbAmount: loggedBlind,
+          bbSeat: _hlSeatOf(_hlBbPid), bbAmount: loggedBlind * 2,
           stacks: _hlStacks
         });
       }
@@ -680,6 +683,7 @@ function onPlayersTurn(sub) {
     const rounds = [t('preflop'),t('flop'),t('turn'),t('river'),t('preflop')+' (SB)',t('preflop')+' (BB)'];
     _setRound(rounds[S.gameState] || t('preflop'));
     startTurnTimer();
+    if (S.turnPid === S.myId) window.pokerLab?.turn();
     if (S.turnPid === S.myId) {
       // Mobile loupe (QML onMyTurnChanged): show the self box zone at once.
       try { if (window._loupeMyTurn) window._loupeMyTurn(); } catch (_e) {}

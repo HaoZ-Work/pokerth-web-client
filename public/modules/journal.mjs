@@ -1033,7 +1033,7 @@ function _rows(db, sql) {
   return res[0].values.map((v) => { const o = {}; cols.forEach((c, i) => { o[c] = v[i]; }); return o; });
 }
 
-function _parsePdb(db) {
+export function _parsePdb(db) {
   const sess = _rows(db, 'SELECT * FROM Session')[0];
   if (!sess || !sess.Date) throw new Error('no-session');
   const session = {

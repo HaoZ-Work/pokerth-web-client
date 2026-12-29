@@ -523,6 +523,7 @@ export class FakeServer {
   _onEngine(ev){
     if(this.stopped) return; const G=this.gameId;
     if (this._ach) { try { this._ach.observe(ev, { meId: this.meId, style: this._gameStyle }); } catch (e) {} }
+    try { globalThis.pokerLab?.observe(this, ev); } catch {}
     switch(ev.type){
       case 'handStart': {
         this._roAcc = 0; this._newRound = true;   // nouvelle main : repartir d'un accumulateur vierge

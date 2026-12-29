@@ -409,6 +409,7 @@ class HandRecorder {
       beRo: this._round,
       seat: seat | 0,
       action,
+      ...(globalThis.pokerLab?.timing(seat, action) || {}),
       amount: amount == null ? null : (amount | 0),
     });
     if (this.onActionPersist) { try { this.onActionPersist(); } catch (_e) {} }
@@ -2499,6 +2500,7 @@ function _renderRange(modal) {
       },
       onHandPersist: function (hand, actions) {
         store.putHandBundle(rec.sessionId, hand, actions);
+        globalThis.pokerLab?.capture(rec, hand, actions);
         try { if (typeof window._renderStats === 'function') window._renderStats(); } catch (_e) {}
         try { if (typeof window._hudRefresh === 'function') window._hudRefresh(); } catch (_e) {}
         try { if (typeof window._pdbAutoSave === 'function') window._pdbAutoSave('hand'); } catch (_e) {}

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Poker Lab · 训练与复盘</title>
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="stylesheet" href="/lab/lab.css" />
+  </head>
+  <body>
+    <header>
+      <nav>
+        <strong><i>♠</i> Poker Lab</strong><small id="status">正在连接</small>
+        <a href="/play" class="go">开始训练 <span>↗</span></a>
+      </nav>
+    </header>
+    <main>
+      <section class="top">
+        <div>
+          <div class="over">TRAINING JOURNAL</div>
+          <h1>训练手记</h1>
+        </div>
+        <div class="tools">
+          <button id="refresh">刷新</button><button id="import">导入牌谱</button
+          ><input id="file" type="file" multiple accept=".pdb" hidden />
+        </div>
+      </section>
+      <div id="notice" role="status" hidden></div>
+      <div class="filters">
+        <select id="hero" aria-label="玩家">
+          <option value="">全部玩家</option>
+        </select>
+        <select id="size" aria-label="牌桌人数">
+          <option value="0">全部人数</option>
+          <option value="6">6–10 人</option>
+          <option value="3">3–5 人</option>
+          <option value="2">单挑</option>
+        </select>
+        <select id="origin" aria-label="来源">
+          <option value="">全部来源</option>
+          <option value="live">本站训练</option>
+          <option value="pdb">历史导入</option>
+        </select>
+        <select id="game" aria-label="场次">
+          <option value="">全部场次</option>
+        </select>
+      </div>
+      <section id="empty" hidden>
+        <div class="fan">
+          <b>Q<span>♦</span></b
+          ><b>A<span>♠</span></b>
+        </div>
+        <h2>从第一手开始</h2>
+        <p>用虚拟筹码和机器人练习。每手结束后自动归档，<br />随时回来查看底牌、下注过程和筹码变化。</p>
+        <a class="go" href="/play">进入训练桌 ↗</a>
+      </section>
+      <div id="content" hidden>
+        <section id="stats"></section>
+        <div class="duo">
+          <article>
+            <div class="row">
+              <h2>逐手盈亏</h2>
+              <small>大盲注 · BB</small>
+            </div>
+            <div id="chart"></div>
+            <div id="spread"></div>
+          </article>
+          <article>
+            <h2>位置与入池率</h2>
+            <div id="positions"></div>
+          </article>
+        </div>
+        <article class="behavior">
+          <h2>上一手之后</h2>
+          <p>同场连续两手，按上一手盈亏分组。比较下一手的入池和加注频率，未校正牌力与筹码深度。</p>
+          <div id="behavior"></div>
+        </article>
+        <article>
+          <div class="row">
+            <h2>手牌复盘</h2>
+            <select id="sort" aria-label="排序">
+              <option value="time">最新在前</option>
+              <option value="gains">盈利最多</option>
+              <option value="losses">亏损最多</option>
+              <option value="sd">仅看摊牌</option>
+              <option value="allin">仅看全押</option>
+            </select>
+          </div>
+          <div id="list"></div>
+          <div class="pager">
+            <button id="prev">上一页</button><small id="page"></small><button id="next">下一页</button>
+          </div>
+        </article>
+      </div>
+      <details>
+        <summary>数据口径与历史迁移</summary>
+        <p>
+          从原 PokerTH 的高级选项 → 日志消息 → 管理日志，按会话另存为
+          .pdb，然后点上方“导入牌谱”。支持多选。默认本人为座位
+          1，导入前请确认是自己的训练记录。原始文件仅在浏览器解析，逐手数据存至本机 PostgreSQL。
+        </p>
+        <p>
+          按开局时在场人数筛选。VPIP 为自愿投入，PFR 仅计真正提高最高下注的动作，全押跟注不计加注。AF
+          为所有轮次主动下注及加注次数除以跟注次数。赢池含边池与平分。摊牌指本人亮牌进入比牌。各比率按对应样本计算。
+        </p>
+        <p>
+          单手 BB = 该手净筹码变化 ÷
+          当手大盲。本站按引擎结算，历史牌谱按相邻手牌的起始筹码或下注流水估算，历史时间用会话开始时间。图中每根柱代表一手，不跨场累加。仅在有明确结算信息时显示名次，未完赛不计冠军率。虚拟筹码无现金价值。
+        </p>
+      </details>
+      <footer>
+        Poker Lab · 个人训练版　<a href="https://github.com/HaoZ-Work/pokerth-web-client/tree/poker-lab"
+          >源代码 · AGPL-3.0</a
+        >
+      </footer>
+    </main>
+    <dialog id="detail">
+      <div class="row">
+        <h2 id="title"></h2>
+        <button id="close" aria-label="关闭">关闭 ×</button>
+      </div>
+      <div id="record"></div>
+    </dialog>
+    <script type="module" src="/lab/app.mjs"></script>
+  </body>
+</html>

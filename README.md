@@ -1,3 +1,7 @@
+> **Poker Lab · V0.1 / V0.2** — [私人训练、PostgreSQL 归档、复盘与部署说明](lab/README.md) · [Upstream](https://github.com/narmod/pokerth-web-client)
+>
+> Use `bash lab/setup.sh` for the private training service. The instructions below describe the upstream multiplayer client.
+
 # PokerTH Web Client
 
 <p align="center">

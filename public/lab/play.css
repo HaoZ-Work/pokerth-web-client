@@ -1,0 +1,82 @@
+.login-card:not([onclick*='offline']),
+#server-mode-seg,
+#jr-upload,
+[id^='forum-btn-'],
+[id^='ranking-btn-'],
+#login-back,
+#login-step2 .login-wiz-back {
+  display: none !important;
+}
+.lab-link {
+  color: #81e7cd;
+  background: #0d342e;
+  border: 1px solid #225f55;
+  border-radius: 8px;
+  font: bold 12px system-ui;
+  white-space: nowrap;
+  padding: 6px 9px;
+  text-decoration: none;
+}
+.lab-link[data-warn] {
+  color: #ffe49e;
+}
+@media (max-width: 600px) {
+  .lab-link {
+    padding: 5px 6px;
+    font-size: 11px;
+  }
+}
+body #s-connect {
+  background: radial-gradient(ellipse at 38% 30%, #245953, #0b2529 85%);
+  --edge: #102d30;
+}
+#login-step2 .login-back,
+.cfp-ico {
+  display: none !important;
+}
+#login-step2:before {
+  content: '♠  Poker Lab  /  训练桌';
+  font-weight: 750;
+  font-size: 19px;
+  display: block;
+  margin: 4px 0 15px;
+}
+#login-step2 .btn-primary {
+  background: #087562;
+  color: #fff;
+}
+#login-step2:after {
+  content: '每手结束后自动同步，点「复盘」查看记录。';
+  font-size: 12px;
+  opacity: 0.78;
+  display: block;
+  text-align: center;
+  margin-top: 8px;
+}
+#av-trigger:not(:has(img)) {
+  font-size: 0 !important;
+}
+#av-trigger:not(:has(img)):before {
+  content: '♠';
+  font-size: 46px;
+  color: #0c8f73;
+}
+#s-game #g-zoom-toggle,
+#s-game #log-toggle-btn,
+#s-game #chat-toggle-btn {
+  font-size: 0;
+}
+#s-game #g-zoom-toggle:before,
+#s-game #log-toggle-btn:before,
+#s-game #chat-toggle-btn:before {
+  font: 600 16px system-ui;
+}
+#s-game #g-zoom-toggle:before {
+  content: '⊕';
+}
+#s-game #log-toggle-btn:before {
+  content: '≡';
+}
+#s-game #chat-toggle-btn:before {
+  content: '···';
+}

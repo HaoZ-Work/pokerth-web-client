@@ -88,3 +88,8 @@ hall-of-fame.json
 /prefs/
 *.json.tmp
 *.json.corrupt-*
+
+# Personal training data never belongs in the fork
+*.pdb
+*.pgdump
+*.dump
