@@ -1066,7 +1066,7 @@ function onEndOfHandShow(sub) {
           var myStartHand = (S._myStackAtHandStart != null) ? S._myStackAtHandStart : ((S._stats.startMoney || 0) + S._stats.totalGain);
           var netWin = cash - myStartHand;
           var myPair2 = S.myCards.map && S.myCards.map(function(c){ return { r: cardName(c,false).slice(0,-1), s: cardName(c,false).slice(-1), red: ['♥','♦'].indexOf(cardName(c,false).slice(-1))>=0 }; });
-          recordHand(true, netWin, myPair2);
+          recordHand(!window.pokerLab || netWin > 0, netWin, myPair2);
         }
         // Gain affiché dans le Journal 📋 (pas dans le chat, pour ne pas le noyer)
         // Role resolu au RENDU : le protocole ne dit pas quel pot un joueur a
@@ -1155,7 +1155,7 @@ function onEndOfHandShow(sub) {
           }
           _hlResults.push({ pid: _rpid, card1: _rc1, card2: _rc2, won: _rwon, handText: _htext, handInt: _hint });
         }
-        window._handlog.onShowdown(_hlResults, _hlEliminatedPids(), null);
+        window._handlog.onShowdown(_hlResults, _hlEliminatedPids(), window.pokerLab?.settledWinner() ?? null);
         try { if (typeof window._hudRefresh === 'function') window._hudRefresh(); } catch (_e) {}
       }
     } catch (_e) {}
@@ -1211,7 +1211,7 @@ function onEndOfHandHide(sub) {
     // Fin de main sans abattage : un seul gagnant annonce, donc pot principal.
     if (won > 0) window.logAction('🏆 ' + window.getPlayerName(pid) + ' +' + _groupThousands(won), false, 'win');
     _logOwnHas();
-    try { if (window._handlog) window._handlog.onHandHideEnd({ pid: pid, won: won, round: (typeof S.gameState === 'number' ? S.gameState : undefined), eliminated: _hlEliminatedPids(), gameOverPid: null }); } catch (_e) {}
+    try { if (window._handlog) window._handlog.onHandHideEnd({ pid: pid, won: won, round: (typeof S.gameState === 'number' ? S.gameState : undefined), eliminated: _hlEliminatedPids(), gameOverPid: window.pokerLab?.settledWinner() ?? null }); } catch (_e) {}
     try { if (typeof window._hudRefresh === 'function') window._hudRefresh(); } catch (_e) {}
     try { window._sdWinners = won > 0 ? new Set([pid]) : new Set(); } catch (e) {}
     // Enregistrer le résultat de la main pour moi (fin sans abattage).
@@ -1224,8 +1224,8 @@ function onEndOfHandHide(sub) {
       });
       if (pid === S.myId) {
         // J'ai gagné sans abattage (tout le monde s'est couché) → victoire comptée.
-        recordHand(true, myHideNet, myPairHide);
-      } else if (myHideNet < 0) {
+        recordHand(!window.pokerLab || myHideNet > 0, myHideNet, myPairHide);
+      } else if (myHideNet < 0 || (window.pokerLab && myHideStart > 0)) {
         // Quelqu'un d'autre a gagné et j'ai perdu des jetons (blinds/mise).
         recordHand(false, myHideNet, myPairHide);
       }
@@ -1329,7 +1329,7 @@ function onEndOfGame(sub) {
     dismissWinner();
     try { _setCanShow(false); } catch (_e) {}
     showEndGameOverlay(winnerPid, { eliminated: _egElim, place: _egPlace });
-    try { if (window._handlog) window._handlog.onGameOver(winnerPid); } catch (_e) {}
+    try { if (window._handlog && !(_egElim && winnerPid === S.myId)) window._handlog.onGameOver(winnerPid); } catch (_e) {}
     try { if (window._tdWitness) window._tdWitness.onGameOver(window.getPlayerName(winnerPid)); } catch (_e) {}
     // Retour automatique au lobby (parité NetAutoLeaveGameAfterFinish,
     // bible §15) — OPT-IN, parties réseau seulement. 12 s pour laisser

@@ -31,6 +31,11 @@ window.pokerLab = {
       meta = {
         started: new Date().toISOString(),
         bots,
+        policy: levels.has('expert') ? 'expert-v1' : 'classic',
+        startMoney: server.cfg.startMoney,
+        raiseEvery: server.cfg.raiseEvery,
+        raiseMode: server.cfg.raiseMode,
+        blinds: [ev.sb, ev.bb],
         skill: levels.size === 1 ? bots[0].skill : 'mixed',
         engine: window.BUILD_VERSION || '2.1.12-web.46',
         num: ev.handNum,
@@ -41,9 +46,58 @@ window.pokerLab = {
     if (meta && ['showdown', 'endOfHandHide'].includes(ev.type)) {
       const end = server._stackOf(server.meId);
       meta.net = end - meta.stack;
-      const left = server.table.players.filter((p) => p.stack > 0).length;
+      meta.endStack = end;
+      const remaining = server.table.players.filter((p) => p.stack > 0);
+      const left = remaining.length;
+      meta.winnerId = left === 1 ? remaining[0].id : null;
       meta.place = !end ? left + 1 : left === 1 ? 1 : null;
     }
+  },
+  checkArchive(el) {
+    const rec = window._handlog;
+    const link = document.createElement('a');
+    link.className = 'archive-status';
+    el.querySelector('.eg-actions').before(link);
+    if (!rec?._curGame || localStorage.getItem('pth_stats_track') === '0') {
+      link.textContent = '本场未开启手牌记录';
+      return;
+    }
+    const game = rec._curGame.uniqueGameID;
+    const player = rec.players.find((p) => p.uniqueGameID === game && p.seat === 1)?.player;
+    const total = meta?.num,
+      place = meta?.place;
+    const counts = new Map();
+    for (const a of rec.actions)
+      if (a.uniqueGameID === game) counts.set(a.handID, (counts.get(a.handID) || 0) + 1);
+    const params = new URLSearchParams({ session: rec.sessionId, game });
+    link.href = '/?' + params;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = '正在核对本场记录…';
+    const verify = async () => {
+      if (!link.isConnected || el.style.display === 'none') return;
+      try {
+        const response = await fetch('/api/archive?' + params, { signal: AbortSignal.timeout(6000) });
+        if (!response.ok) throw Error();
+        const saved = await response.json();
+        const matched = saved.filter(
+          (row) => row.hero === player && counts.get(row.hand_no) === row.events,
+        ).length;
+        if (matched === total && saved.length === total && saved.at(-1)?.place === place) {
+          link.textContent = '已归档 ' + matched + ' / ' + total + ' 手　查看本场 ↗';
+          link.dataset.verified = 'true';
+          return;
+        }
+        link.textContent = '已核对 ' + matched + ' / ' + total + ' 手 · 等待同步';
+      } catch {
+        link.textContent = '暂时无法核对，联网后重试';
+      }
+      setTimeout(verify, 3000);
+    };
+    verify();
+  },
+  settledWinner() {
+    return meta?.winnerId ?? null;
   },
   turn() {
     start = performance.now();

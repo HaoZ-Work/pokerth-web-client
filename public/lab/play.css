@@ -80,3 +80,36 @@ body #s-connect {
 #s-game #chat-toggle-btn:before {
   content: '···';
 }
+
+#cf-skill-pills {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+#cf-skill-pills .cf-preset {
+  padding: 11px 1px;
+  min-width: 0;
+}
+#cf-skill-row:has([data-skill='expert'].active)::after {
+  content: '专家 · 根据位置、有效筹码和公开下注估计对手牌力。全桌使用本地算法。';
+  display: block;
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 0 2px 12px;
+  color: var(--text);
+}
+
+.archive-status {
+  display: block;
+  text-align: center;
+  padding: 9px 5px;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.archive-status[data-verified] {
+  font-weight: 600;
+  background: #00795819;
+  border-radius: 9px;
+}

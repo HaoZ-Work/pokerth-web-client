@@ -11,6 +11,7 @@
  *    • a difficulty level (bot.skill) tunes MC precision, hand-reading noise,
  *      whether push/fold is used, and bluff frequency.
  */
+import { expertDecision } from './expert.mjs';
 import { ACT } from './engine.mjs';
 import { evaluateCardCodes, cardCode } from '../../vendor/phe.mjs';
 
@@ -108,9 +109,9 @@ export const ARCHETYPES = {
 // Deterministic weighted archetype pick. Consumes exactly two rng() values
 // (one for the profile, one for the aggression draw). Returns a ready-to-use
 // style bundle to merge into a bot config.
-export function pickArchetype(rng){
+export function pickArchetype(rng, skill){
   const r = rng || Math.random;
-  const names = Object.keys(ARCHETYPES);
+  const names = skill==='expert' ? ['tag','lag'] : Object.keys(ARCHETYPES);
   let total = 0; for (const n of names) total += ARCHETYPES[n].weight;
   let x = r() * total, name = names[names.length - 1];
   for (const n of names){ x -= ARCHETYPES[n].weight; if (x < 0){ name = n; break; } }
@@ -143,13 +144,14 @@ function hasStrongDraw(hole, board){
 }
 
 // ctx = the engine 'turn' event payload.
-// bot = { aggr:0..1, rng, skill:'easy'|'normal'|'hard' }
+// bot = { aggr:0..1, rng, skill:'easy'|'normal'|'hard'|'expert' }
 export function decide(ctx, bot){
   bot = bot || {};
   const rng = bot.rng || Math.random;
   const a   = bot.aggr!=null ? bot.aggr : 0.5;
   const sk  = skillOf(bot.skill);
   const mc  = mulberry32((Math.floor(rng()*4294967296) ^ 0x9e3779b9) >>> 0); // isolated rollout rng
+  if(bot.skill==='expert')return expertDecision(ctx,bot,mc,pheStrength);
   const L = ctx.legal, pot = L.pot, toCall = L.callAmt;
   const board = ctx.board || [];
   const potOdds = toCall/(pot+toCall);
@@ -162,10 +164,10 @@ export function decide(ctx, bot){
     return e;
   };
 
-  const raiseTo = ()=>{ const t=Math.round(L.minRaiseTo + pot*(0.4+a*0.5)); return Math.max(L.minRaiseTo, Math.min(L.maxRaiseTo, t)); };
+  const raiseTo = ()=>{ const t=Math.round(L.minRaiseTo + pot*(0.4+a*0.5)); return Math.min(L.maxRaiseTo, Math.max(L.minRaiseTo, t)); };
   // River bets run bigger: play is polarised (strong value or bluff), so the
   // sizing is a touch larger than the multi-way turn size — ~55–85% pot.
-  const raiseRiver = ()=>{ const t=Math.round(L.minRaiseTo + pot*(0.55+a*0.30)); return Math.max(L.minRaiseTo, Math.min(L.maxRaiseTo, t)); };
+  const raiseRiver = ()=>{ const t=Math.round(L.minRaiseTo + pot*(0.55+a*0.30)); return Math.min(L.maxRaiseTo, Math.max(L.minRaiseTo, t)); };
   // Pre-flop sizing: realistic opens (~2.3–3.3 BB, +1 BB per limper) and 3-bet/4-bet
   // sized off the current bet (~2.5–3.3×), instead of a fraction of a snowballing pot.
   // This is what keeps the first betting round from escalating to all-in so fast.
@@ -180,7 +182,7 @@ export function decide(ctx, bot){
       t = curBet*(2.5 + a*0.8);                                 // ~2.5–3.3× the current bet
     }
     t = Math.round(t);
-    return Math.max(L.minRaiseTo, Math.min(L.maxRaiseTo, t));
+    return Math.min(L.maxRaiseTo, Math.max(L.minRaiseTo, t));
   };
   const jam     = ()=> ({ action: ACT.RAISE, amountTo: L.maxRaiseTo });
 

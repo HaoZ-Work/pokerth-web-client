@@ -28,7 +28,7 @@
       <div id="notice" role="status" hidden></div>
       <div class="filters">
         <select id="hero" aria-label="玩家">
-          <option value="">全部玩家</option>
+          <option value="">个人训练</option>
         </select>
         <select id="size" aria-label="牌桌人数">
           <option value="0">全部人数</option>
@@ -40,6 +40,15 @@
           <option value="">全部来源</option>
           <option value="live">本站训练</option>
           <option value="pdb">历史导入</option>
+        </select>
+        <select id="level" aria-label="对手难度">
+          <option value="">全部难度</option>
+          <option value="expert">专家</option>
+          <option value="hard">困难</option>
+          <option value="normal">普通</option>
+          <option value="easy">简单</option>
+          <option value="mixed">混合</option>
+          <option value="unknown">未记录</option>
         </select>
         <select id="game" aria-label="场次">
           <option value="">全部场次</option>
@@ -56,6 +65,7 @@
       </section>
       <div id="content" hidden>
         <section id="stats"></section>
+        <article class="behavior" id="finishes" hidden></article>
         <div class="duo">
           <article>
             <div class="row">
@@ -100,8 +110,9 @@
           1，导入前请确认是自己的训练记录。原始文件仅在浏览器解析，逐手数据存至本机 PostgreSQL。
         </p>
         <p>
-          按开局时在场人数筛选。VPIP 为自愿投入，PFR 仅计真正提高最高下注的动作，全押跟注不计加注。AF
-          为所有轮次主动下注及加注次数除以跟注次数。赢池含边池与平分。摊牌指本人亮牌进入比牌。各比率按对应样本计算。
+          按每手开始时在场人数筛选。个人训练默认不计入 PokerLab-QA 验收对局，可在玩家列表中单独查看。VPIP
+          为自愿投入，PFR 仅计真正提高最高下注的动作，全押跟注不计加注。AF
+          为所有轮次主动下注及加注次数除以跟注次数。净赢指结算后筹码比手牌开始时增加。原始赢池流水可能包含未被跟注的退回筹码。摊牌指本人亮牌进入比牌。各比率按对应样本计算。
         </p>
         <p>
           单手 BB = 该手净筹码变化 ÷

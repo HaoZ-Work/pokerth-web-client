@@ -116,6 +116,18 @@ async function serve(req, res) {
     await pool.query('SELECT 1');
     return send({ ok: true });
   }
+  if (p === '/api/archive') {
+    const sid = url.searchParams.get('session'),
+      game = Number(url.searchParams.get('game'));
+    if (!/^\d{4}-\d\d-\d\d_\d{6}$/.test(sid) || !Number.isSafeInteger(game) || game < 1 || game > 2147483647)
+      return send({}, 400);
+    const { rows } = await pool.query(
+      `SELECT hand_no,place,hero,jsonb_array_length(record->'actions') AS events
+      FROM training_hand WHERE session_key=$1 AND game_no=$2 AND source='live' ORDER BY hand_no`,
+      [sid, game],
+    );
+    return send(rows);
+  }
   if (p === '/api/overview') {
     const data =
       await pool.query(`SELECT id,session_key AS sid,game_no AS game,hand_no AS num,played_at AS at,

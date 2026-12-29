@@ -124,7 +124,7 @@ function showEndGameOverlay(winnerPid, opts) {
       '<div class="eg-stats-section">' +
         '<div class="eg-stats-title">📊 ' + t('endGameYourStats') + '</div>' +
         '<div class="eg-stat-row"><span class="eg-stat-label">' + t('endGameHandsPlayed') + '</span><span class="eg-stat-val">' + s.handsPlayed + '</span></div>' +
-        '<div class="eg-stat-row"><span class="eg-stat-label">' + t('endGameHandsWon') + '</span><span class="eg-stat-val pos">' + s.handsWon + ' (' + wr + '%)</span></div>' +
+        '<div class="eg-stat-row"><span class="eg-stat-label">' + (window.pokerLab ? '净赢手数' : t('endGameHandsWon')) + '</span><span class="eg-stat-val pos">' + s.handsWon + ' (' + wr + '%)</span></div>' +
         '<hr class="eg-stat-divider">' +
         '<div class="eg-stat-row"><span class="eg-stat-label">' + t('endGameFinalStack') + '</span><span class="eg-stat-val">' + '$' + _groupThousands(finalStack)+'</span></div>' +
         '<div class="eg-stat-row"><span class="eg-stat-label">' + t('endGameNetGain') + '</span><span class="eg-stat-val ' + gainCls + '">' + (s.totalGain > 0 ? '+' : (s.totalGain < 0 ? '-' : '')) + '$' + _groupThousands(Math.abs(s.totalGain))+'</span></div>' +
@@ -139,6 +139,7 @@ function showEndGameOverlay(winnerPid, opts) {
       '</div>' +
     '</div>';
   el.style.display = '';
+  window.pokerLab?.checkArchive(el);
   if (window._offlineMode && typeof window._achMountBadge === 'function') { try { window._achMountBadge(document.getElementById('eg-ach'), 'endgame'); } catch (e) {} }
 
   // Audio cue: winner fanfare for the local player, neutral chime otherwise

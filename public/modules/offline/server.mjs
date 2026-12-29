@@ -54,7 +54,7 @@ export class FakeServer {
     this.pace    = opts.pace || ((fn)=>fn());
     this.rng     = opts.rng  || Math.random;
     this.botPool = opts.botPool || [];
-    this.botSkill = opts.botSkill || 'mixed';   // 'easy'|'normal'|'hard'|'mixed'
+    this.botSkill = opts.botSkill || 'mixed';   // 'easy'|'normal'|'hard'|'mixed'|'expert'
     // Pause entre les mains (parité QML PauseBetweenHands) : callback LU EN
     // DIRECT à chaque fin de main (l'option peut être basculée en cours de
     // partie). Quand elle rend vrai, nextHand attend resumeNextHand().
@@ -216,11 +216,11 @@ export class FakeServer {
     // selector applies at bot-fill time; fall back to the connect-time value.
     let skill = this.botSkill;
     try { if (typeof localStorage !== 'undefined') { const s = localStorage.getItem('pth_offline_skill'); if (s) skill = s; } } catch (e) {}
-    if (skill === 'mixed' || (skill!=='easy' && skill!=='normal' && skill!=='hard')){
+    if (skill === 'mixed' || (skill!=='easy' && skill!=='normal' && skill!=='hard' && skill!=='expert')){
       const r = this.rng();                          // varied table: ~30% easy, ~50% normal, ~20% hard
       skill = r < 0.30 ? 'easy' : (r < 0.80 ? 'normal' : 'hard');
     }
-    const style = pickArchetype(this.rng);
+    const style = pickArchetype(this.rng,skill);
     // Pick a name that MATCHES the drawn archetype (entry[2]); fall back to any
     // free name, then to the whole pool if everything's taken.
     let entry;

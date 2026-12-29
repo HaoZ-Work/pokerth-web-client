@@ -283,6 +283,7 @@ const ASSETS = [
   '/modules/help/content/en.mjs',
   '/modules/offline/engine.mjs',
   '/modules/offline/bots.mjs',
+  '/modules/offline/expert.mjs',
   '/modules/offline/proto.mjs',
   '/modules/offline/server.mjs',
   '/modules/offline/index.mjs',

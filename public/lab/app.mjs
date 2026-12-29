@@ -30,6 +30,7 @@ const names = {
   easy: '简单',
   normal: '普通',
   hard: '困难',
+  expert: '专家',
   mixed: '混合',
   tag: '紧凶',
   lag: '松凶',
@@ -52,6 +53,7 @@ function options(id, values) {
   for (const [key, label] of values) node.add(new Option(label, key));
   if (values.has(value)) node.value = value;
 }
+let incoming = new URLSearchParams(location.search);
 async function load() {
   try {
     await drain((n) => {
@@ -62,19 +64,32 @@ async function load() {
     rows = await result.json();
     $('status').textContent = '● 已连接';
     options('hero', new Map(rows.map((r) => [r.hero, r.hero])));
+    if (incoming?.has('session')) {
+      const target = incoming.get('session') + ' / ' + incoming.get('game');
+      const match = rows.find((r) => key(r) === target);
+      if (match) {
+        $('hero').value = match.hero;
+        updateGames();
+        $('game').value = target;
+        render();
+        incoming = null;
+        return;
+      }
+      notice('暂未找到完整场次，请稍后刷新。');
+    }
     updateGames();
   } catch {
     $('status').textContent = '离线';
     notice('暂时无法读取训练记录，请检查连接后刷新。');
   }
 }
+// The end-to-end verification seat stays accessible without skewing personal results.
+const includePlayer = (r) => ($('hero').value ? $('hero').value === r.hero : r.hero !== 'PokerLab-QA');
+const includeSkill = (r) => !$('level').value || $('level').value === (r.skill || 'unknown');
 function updateGames() {
   const games = new Map();
   for (const r of rows) {
-    if (
-      ($('hero').value && $('hero').value !== r.hero) ||
-      ($('origin').value && $('origin').value !== r.source)
-    )
+    if (!includePlayer(r) || !includeSkill(r) || ($('origin').value && $('origin').value !== r.source))
       continue;
     if (!games.has(key(r))) games.set(key(r), date(r.at) + ' · ' + r.hero + ' · 第 ' + r.game + ' 场');
   }
@@ -86,7 +101,8 @@ function render() {
   const n = Number($('size').value);
   filtered = rows.filter(
     (r) =>
-      (!$('hero').value || $('hero').value === r.hero) &&
+      includePlayer(r) &&
+      includeSkill(r) &&
       (!$('game').value || $('game').value === key(r)) &&
       (!$('origin').value || $('origin').value === r.source) &&
       (!n || (n === 6 ? r.n >= 6 : n === 3 ? r.n >= 3 && r.n <= 5 : r.n === 2)),
@@ -94,13 +110,31 @@ function render() {
   const count = filtered.length;
   $('content').hidden = !count;
   $('empty').hidden = !!count;
-  $('empty').querySelector('h2').textContent = rows.length ? '没有匹配的手牌' : '从第一手开始';
+  $('empty').querySelector('h2').textContent = rows.some(includePlayer) ? '没有匹配的手牌' : '从第一手开始';
   if (!count) {
     $('list').replaceChildren();
     return;
   }
   const games = new Set(filtered.map(key));
   const results = rows.filter((r) => games.has(key(r)) && r.place);
+  // Only rank tournaments that actually started with at least four seats.
+  // Never treat a game abandoned before a placing as a top-three finish.
+  const starts = new Map(rows.filter((r) => games.has(key(r)) && r.num === 1).map((r) => [key(r), r.n]));
+  const ranked = results.filter((r) => starts.get(key(r)) >= 4);
+  const possible = [...starts.values()].filter((n) => n >= 4).length;
+  $('finishes').hidden = !possible;
+  $('finishes').innerHTML =
+    '<h2>前三名 · ' +
+    ratio(ranked.filter((r) => r.place <= 3).length, ranked.length) +
+    '</h2><p>开局至少 4 人，共 ' +
+    possible +
+    ' 场。已记录名次 ' +
+    ranked.length +
+    ' 场，进入前三 ' +
+    ranked.filter((r) => r.place <= 3).length +
+    ' 场，冠军 ' +
+    ranked.filter((r) => r.place === 1).length +
+    ' 场。</p>';
   const sd = filtered.filter((r) => r.sd);
   const calls = sum(filtered, 'calls'),
     raises = sum(filtered, 'raises');
@@ -117,9 +151,9 @@ function render() {
       raises + ' 次进攻 / ' + calls + ' 次跟注',
     ],
     [
-      '赢池率',
-      ratio(sum(filtered, 'won'), count),
-      '摊牌 ' + sd.length + ' 手 · 赢 ' + sum(sd, 'won') + ' 手',
+      '净赢手数占比',
+      ratio(filtered.filter((r) => r.net > 0).length, count),
+      '摊牌 ' + sd.length + ' 手 · 净赢 ' + sd.filter((r) => r.net > 0).length + ' 手',
     ],
   ];
   $('stats').innerHTML = metrics
@@ -273,7 +307,7 @@ const labels = {
   wins: '赢池',
   'wins (side pot)': '赢得边池',
   'sits out': '离场',
-  'wins game': '比赛结束',
+  'wins game': '获得冠军',
 };
 async function inspect(id) {
   const r = rows.find((x) => x.id === id);
@@ -293,6 +327,14 @@ async function inspect(id) {
         (r.source === 'pdb' ? '（估算）' : '') +
         '</p>',
     ];
+    if (meta?.skill)
+      lines.push(
+        '<p>对手难度 · ' +
+          esc(names[meta.skill] || meta.skill) +
+          '　策略版本 · ' +
+          esc(meta.policy || '原版') +
+          '</p>',
+      );
     if (r.place) lines.push('<p>最终第 ' + r.place + ' 名</p>');
     let stage = -1;
     for (const a of actions) {
@@ -428,7 +470,7 @@ $('refresh').onclick = () => {
   notice('');
   load();
 };
-for (const id of ['hero', 'origin']) $(id).onchange = updateGames;
+for (const id of ['hero', 'origin', 'level']) $(id).onchange = updateGames;
 for (const id of ['size', 'game']) $(id).onchange = render;
 $('next').onclick = () => {
   page++;

@@ -148,12 +148,12 @@ export class OfflineTable {
     const sbP = order[sbPos % n], bbP = order[(bbPos)%n];
     this.h = {
       board:[], deck:makeDeck(this.rng), hole:{}, street:'preflop',
-      committed:{}, streetCommit:{}, folded:{}, allin:{}, inHand:{},
+      lines:{}, committed:{}, streetCommit:{}, folded:{}, allin:{}, inHand:{},
       currentBet:0, minRaise:bb, sbP, bbP, results:null,
       noReraise: new Set(),  // ids barred from re-raising (closed action faced an incomplete all-in)
       aggressorId: bbP.id   // last player to bet/raise; BB is the preflop aggressor by default
     };
-    order.forEach(p=>{ this.h.inHand[p.id]=true; this.h.committed[p.id]=0; this.h.streetCommit[p.id]=0; });
+    order.forEach(p=>{ this.h.lines[p.id]={entered:false,opened:false,bets:[]}; this.h.inHand[p.id]=true; this.h.committed[p.id]=0; this.h.streetCommit[p.id]=0; });
     // deal hole cards
     order.forEach(p=>{ this.h.hole[p.id]=[this.h.deck.pop(), this.h.deck.pop()]; });
     this._post(sbP, Math.min(sb, sbP.stack));
@@ -202,7 +202,13 @@ export class OfflineTable {
     // if <=1 player can still bet and all matched -> run out remaining streets
     // (checked BEFORE the "street complete" test so the FIRST run-out street is
     //  itself flagged as run-out and revealed with suspense, not instantly).
-    if (this._canStillBet().length<=1 && this._allMatched()){ return this._nextStreet(true); }
+    if (this._canStillBet().length<=1){
+      // A nominal BB may exceed every actual payment. Once all rivals
+      // are all-in there is no further side action. Never offer a fold
+      // to a blind that already covers every remaining opponent.
+      this.h.currentBet=Math.max(...this._activeNotFolded().map(p=>this.h.streetCommit[p.id]));
+      if (this._allMatched()) return this._nextStreet(true);
+    }
     // street ends if nobody needs to act
     if (this.h.needsToAct.size===0){ return this._nextStreet(); }
     // find next player (from _actPos) who needs to act
@@ -228,7 +234,14 @@ export class OfflineTable {
     const order = this.h._order;
     const numActive = this._activeNotFolded().length;          // players still contesting the pot
     const posFromButton = order.findIndex(x=>x.id===p.id);     // 0 = dealer/button (acts last postflop)
-    this.onEvent({ type:'turn', playerId:p.id, isBot:p.isBot, gameState:this.h.street, legal,
+    // Public ledger only. Do not expose the deck, rival cards or their styles.
+    const opponents=this._activeNotFolded().filter(q=>q.id!==p.id).map(q=>({
+      id:q.id,stack:q.stack,committed:this.h.committed[q.id],street:this.h.streetCommit[q.id],
+      ...this.h.lines[q.id],bets:this.h.lines[q.id].bets.slice()
+    }));
+    const invested=this.h.committed[p.id];
+    const deadMoney=legal.pot-invested-opponents.reduce((sum,q)=>sum+q.committed,0);
+    this.onEvent({ type:'turn', opponents,invested,deadMoney, playerId:p.id, isBot:p.isBot, gameState:this.h.street, legal,
       board:this.h.board.slice(), hole:this.h.hole[p.id].slice(), stack:p.stack,
       numActive, numPlayers: order.length, posFromButton,
       stackBB: this.bb>0 ? p.stack/this.bb : 0,
@@ -285,6 +298,11 @@ export class OfflineTable {
       this.h.needsToAct.delete(p.id);
       kind = this.h.allin[p.id] ? ACT.ALLIN : (toCall>0?ACT.RAISE:ACT.BET);
     }
+    const line=this.h.lines[p.id];
+    if(this.h.street==='preflop'){
+      if(paid>0) line.entered=true;
+      if(paid>toCall) line.opened=true;
+    }else if(paid>toCall) line.bets.push(this.h.street);
     this.onEvent({ type:'actionDone', playerId:p.id, action:kind, paid,
       totalStreetBet:this.h.streetCommit[p.id], stack:p.stack,
       currentBet:this.h.currentBet, minRaise:this.h.minRaise, gameState:this.h.street });
