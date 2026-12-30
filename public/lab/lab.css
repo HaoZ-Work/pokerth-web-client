@@ -770,3 +770,16 @@ dialog {
     font-size: 11px;
   }
 }
+.ledger {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-size: 14px;
+  gap: 3px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.ledger small {
+  flex-basis: 100%;
+}

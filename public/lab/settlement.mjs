@@ -1,3 +1,5 @@
+import { bestHand } from '../modules/offline/engine.mjs';
+import { study } from './study.mjs';
 // The pot includes returned bets. A player's result is always the stack delta.
 export function standings(snap, paid, hero) {
   const rows = Object.entries(snap)
@@ -19,6 +21,10 @@ export function standings(snap, paid, hero) {
     p.rank = 1 + rows.filter((q) => q.stack > p.stack || (!q.stack && !p.stack && q.start > p.start)).length;
     p.winner = p.payout > 0 && p.net > 0;
   }
+  for (const p of rows) {
+    const matched = Math.max(0, ...rows.filter((q) => q !== p).map((q) => q.invested));
+    p.refund = Math.min(p.payout, Math.max(0, p.invested - matched));
+  }
   return rows.sort(
     (a, b) =>
       Number(b.winner) - Number(a.winner) ||
@@ -26,6 +32,27 @@ export function standings(snap, paid, hero) {
       b.net - a.net ||
       a.rank - b.rank,
   );
+}
+// Expand the evaluator's tie breakers to the five ranks that play.
+export function fiveRanks({ r, tb }) {
+  const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+  const [a, b, c, d] = tb;
+  const straight = r === 9 ? 12 : a;
+  const five =
+    r === 1
+      ? [a, a, b, c, d]
+      : r === 2
+        ? [a, a, b, b, c]
+        : r === 3
+          ? [a, a, a, b, c]
+          : r === 6
+            ? [a, a, a, b, b]
+            : r === 7
+              ? [a, a, a, a, b]
+              : [4, 8, 9].includes(r)
+                ? Array.from({ length: 5 }, (_, i) => (straight - i + 13) % 13)
+                : tb;
+  return five.map((i) => ranks[i]).join(' ');
 }
 const fmt = (n) => n.toLocaleString('en-US');
 const signed = (n) => (n > 0 ? '+' + fmt(n) : n < 0 ? '−' + fmt(-n) : '0');
@@ -96,6 +123,7 @@ export function settlement(ov, S, paid, next) {
       '',
       (r.stack ? '筹码第 ' + r.rank + ' 名' : '出局 · 第 ' + r.rank + ' 名') + ' · ' + fmt(r.stack),
     );
+    if (evaluated && (r.hero || r.winner)) text(name, 'small', 'st-five', fiveRanks(evaluated));
     const middle = text(row, 'div', 'st-cards', '');
     if (visible) middle.innerHTML = hole.map((c) => window.cardHtml(c, 'xsm', false)).join('');
     text(middle, 'small', '', (s.folded ? '弃牌 · ' : '') + hand);
@@ -103,7 +131,18 @@ export function settlement(ov, S, paid, next) {
       text(middle, 'span', 'st-hand-rank', '牌型 ' + (10 - evaluated.r) + '/10');
     const net = text(row, 'div', 'st-net ' + color(r.net), '');
     text(net, 'b', '', signed(r.net));
-    text(net, 'small', '', r.winner ? '赢家 · 净赢' : r.payout ? '分回 ' + fmt(r.payout) : '净变化');
+    text(
+      net,
+      'small',
+      '',
+      r.winner
+        ? '赢家 · 净赢'
+        : r.refund === r.payout && r.refund > 0
+          ? '退回未跟注'
+          : r.payout
+            ? '分回 ' + fmt(r.payout)
+            : '净变化',
+    );
     if (r.winner || r.hero || r.payout > 0)
       text(
         row,
@@ -121,4 +160,31 @@ export function settlement(ov, S, paid, next) {
     next();
   };
   ov.style.display = 'flex';
+}
+
+// A recorder may call an uncalled return a side pot. Recover actual
+// contributions and show this ledger only if it reconciles to zero.
+export function historyRows(hand, actions, net) {
+  const { paid } = study({ hand, actions });
+  const snap = {},
+    awards = [];
+  for (let id = 1; id <= 10; id++) {
+    const start = hand['Seat_' + id + '_Cash'];
+    if (!(start > 0)) continue;
+    const won = actions
+      .filter((a) => a.seat === id && ['wins', 'wins (side pot)'].includes(a.action))
+      .reduce((n, a) => n + (a.amount || 0), 0);
+    awards.push({ pid: id, won });
+    snap[id] = { inHand: true, net: won - paid[id], money: start + won - paid[id] };
+  }
+  const rows = standings(snap, awards, 1);
+  if (snap[1]?.net !== net || rows.reduce((n, r) => n + r.net, 0) !== 0) return [];
+  return rows;
+}
+export function rankText(hole, board) {
+  if (hole.some((c) => !Number.isInteger(c)) || board.filter(Number.isInteger).length < 3) return '';
+  const [category, ...tb] = bestHand([...hole, ...board]);
+  const r = category === 8 && tb[0] === 12 ? 9 : category;
+  const name = ['高牌', '一对', '两对', '三条', '顺子', '同花', '葫芦', '四条', '同花顺', '皇家同花顺'][r];
+  return name + ' · ' + fiveRanks({ r, tb });
 }

@@ -8,7 +8,7 @@ const p = await browser.newPage({
   locale: 'zh-CN',
 });
 try {
-  await p.goto('http://127.0.0.1:8787/play');
+  await p.goto((process.env.AUDIT_DEV_ORIGIN || 'http://127.0.0.1:8787') + '/play');
   await p.waitForFunction(() => window.pokerLab && window.evaluateBestHand);
   await p.waitForTimeout(2100);
   await p.evaluate(async () => {
@@ -52,6 +52,8 @@ try {
   const me = await p.locator('.st-person.hero').innerText();
   console.log(win, me);
   assert.match(win, /皇家同花顺/);
+  assert.match(win, /A K Q J 10/);
+  assert.match(me, /A A A K 10/);
   assert.match(win, /2,744/);
   assert.match(me, /三条/);
   assert.match(me, /−2,000/);

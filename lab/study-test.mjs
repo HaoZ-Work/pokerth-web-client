@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { solve, study, levels } from '../public/lab/study.mjs';
 import { periods } from '../public/lab/trend.mjs';
-import { standings } from '../public/lab/settlement.mjs';
+import { standings, fiveRanks } from '../public/lab/settlement.mjs';
 import { coachInput } from './coach.mjs';
 
 for (const depth of levels) {
@@ -80,3 +80,21 @@ const x = { source: 'live', at: '2026-03-15T17:08:17Z', vpip: true, pfr: false }
 assert.equal(periods([x, x, { ...x, source: 'pdb' }], true)[0].count, 2);
 assert.equal(periods([x, { ...x, at: '2026-03-15T18:09:17Z' }], true).length, 2);
 console.log('PASS: net pots/refunds, rankings, short-stack EV, privacy, pot odds, timestamps');
+
+assert.equal(fiveRanks({ r: 2, tb: [9, 8, 12] }), 'J J 10 10 A');
+assert.equal(fiveRanks({ r: 4, tb: [3] }), '5 4 3 2 A');
+assert.equal(fiveRanks({ r: 9, tb: [] }), 'A K Q J 10');
+
+const sideHand = { ...h, Seat_1_Cash: 100, Seat_2_Cash: 50 };
+const shared = await import('../public/lab/settlement.mjs');
+const sideActions = [
+  act(1, 'is all in with', 100),
+  act(2, 'is all in with', 50),
+  act(1, 'wins (side pot)', 50, 4),
+  act(2, 'wins', 100, 4),
+];
+const ledger = shared.historyRows(sideHand, sideActions, -50);
+assert.equal(ledger.find((r) => r.hero).refund, 50);
+assert.equal(ledger.find((r) => r.hero).winner, false);
+assert.equal(ledger.find((r) => !r.hero).net, 50);
+assert.deepEqual(shared.historyRows(sideHand, sideActions, -49), []);

@@ -112,5 +112,5 @@ export function study({ hand: h, actions }) {
     if (action === 'folds') out.add(seat);
     if (!blind) previous++;
   }
-  return { spots, benchmark, bb, hole: valid ? hole.map(notation) : [] };
+  return { paid, spots, benchmark, bb, hole: valid ? hole.map(notation) : [] };
 }

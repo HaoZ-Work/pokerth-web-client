@@ -1,3 +1,4 @@
+import { historyRows, rankText } from './settlement.mjs';
 import { renderTrend } from './trend.mjs';
 import { coaching, sessionCoach } from './coach.mjs';
 import { displaySaves } from './saves.mjs';
@@ -74,6 +75,19 @@ async function load() {
     rows = await result.json();
     $('status').textContent = '● 已连接';
     options('hero', new Map(rows.map((r) => [r.hero, r.hero])));
+    if (incoming?.has('hand')) {
+      const row = rows.find((x) => x.id === incoming.get('hand'));
+      incoming = null;
+      if (row) {
+        $('hero').value = row.hero;
+        updateGames();
+        $('game').value = key(row);
+        render();
+        await inspect(row.id);
+        return;
+      }
+      notice('没有找到这手牌，请刷新后再试。');
+    }
     if (incoming?.has('session')) {
       const target = incoming.get('session') + ' / ' + incoming.get('game');
       const match = rows.find((r) => key(r) === target);
@@ -373,6 +387,38 @@ async function inspect(id) {
           '</p>',
       );
     if (r.place) lines.push('<p>最终第 ' + r.place + ' 名</p>');
+    const ledger = historyRows(hand, actions, r.net);
+    if (ledger.length) {
+      lines.push('<h3>结算明细 · 分回减投入</h3>');
+      for (const row of ledger.filter((p) => p.hero || p.payout > 0)) {
+        const who = players.find((p) => p.seat === row.pid)?.player;
+        const show = rankText(
+          [hand['Seat_' + row.pid + '_Card_1'], hand['Seat_' + row.pid + '_Card_2']],
+          hand.board,
+        );
+        const returned = row.refund > 0 ? ' · 其中退回未跟注 ' + row.refund : '';
+        lines.push(
+          '<div class="ledger"><strong>' +
+            esc(who) +
+            (row.hero ? '（你）' : '') +
+            ' · 第 ' +
+            row.rank +
+            ' 名</strong><b class="' +
+            tone(row.net) +
+            '">' +
+            row.payout +
+            ' − ' +
+            row.invested +
+            ' = ' +
+            (row.net > 0 ? '+' : '') +
+            row.net +
+            '</b><small>' +
+            esc(show || '未比牌') +
+            returned +
+            '</small></div>',
+        );
+      }
+    }
     const share = allInShare(hand, actions);
     const reason = cause(r);
     const lastBet = actions.filter((a) => a.seat === 1 && moves.has(a.action)).at(-1);
@@ -428,7 +474,12 @@ async function inspect(id) {
             ? '<small>' + new Date(a.at).toLocaleTimeString('zh-CN', { hour12: false }) + '　</small>'
             : '') +
           (a.ms == null ? '' : '<small>' + Number(a.ms / 1000).toFixed(1) + ' 秒　</small>') +
-          esc(labels[a.action] || a.action) +
+          esc(
+            (a.action === 'wins (side pot)' || a.action === 'wins') &&
+              ledger.some((x) => x.pid === a.seat && x.refund > 0 && x.refund === x.payout)
+              ? '退回未跟注'
+              : labels[a.action] || a.action,
+          ) +
           ' ' +
           (a.amount ?? '') +
           show +
