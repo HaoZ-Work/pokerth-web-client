@@ -77,6 +77,7 @@ function _updateTimer() {
 function startTurnTimer() {
   clearInterval(S._timerID);
   S._timerSec = S._timerTot = (S.gameTimeout > 0 ? S.gameTimeout : 15);
+  if(S.turnPid===S.myId && window.pokerLab?.seconds){ S._timerSec=window.pokerLab.seconds;window.pokerLab.seconds=null; }
   window.renderSeats();  // Draws the SVG
   S._timerID = setInterval(_updateTimer, 1000);
 }

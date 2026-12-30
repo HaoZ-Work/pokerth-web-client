@@ -1,3 +1,8 @@
+import { renderTrend } from './trend.mjs';
+import { coaching, sessionCoach } from './coach.mjs';
+import { displaySaves } from './saves.mjs';
+displaySaves();
+window.addEventListener('pageshow', displaySaves);
 import { styles } from '../modules/offline/master.mjs';
 import { allInShare, attribution, cause, moves, reasons } from './analysis.mjs';
 import { upload, drain } from './sync.mjs';
@@ -8,10 +13,12 @@ const ratio = (a, b) => (b ? ((a / b) * 100).toFixed(1) + '%' : '—');
 const money = (n) => (n > 0 ? '+' : '') + Number(n.toFixed(2)) + ' BB';
 const date = (d) =>
   new Date(d).toLocaleString('zh-CN', {
+    year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
     hour12: false,
   });
 const key = (r) => r.sid + ' / ' + r.game;
@@ -118,8 +125,10 @@ function render() {
     $('list').replaceChildren();
     return;
   }
+  renderTrend(filtered);
   const games = new Set(filtered.map(key));
   const results = rows.filter((r) => games.has(key(r)) && r.place);
+  sessionCoach($('session-coach'), $('game').value ? results.at(-1) : null);
   // Only rank tournaments that actually started with at least four seats.
   // Never treat a game abandoned before a placing as a top-three finish.
   const starts = new Map(rows.filter((r) => games.has(key(r)) && r.num === 1).map((r) => [key(r), r.n]));
@@ -334,7 +343,16 @@ async function inspect(id) {
   try {
     const { players, hand, actions, meta } = await (await fetch('/api/hands/' + id)).json();
     const lines = [
-      '<p>' + esc(r.hero) + ' · ' + date(r.at) + ' · ' + r.n + ' 人 · ' + r.pos + ' · 大盲 ' + r.bb + '</p>',
+      '<p>' +
+        esc(r.hero) +
+        ' · ' +
+        (meta?.ended ? '' : date(r.at) + ' · ') +
+        r.n +
+        ' 人 · ' +
+        r.pos +
+        ' · 大盲 ' +
+        r.bb +
+        '</p>',
       '<p>' +
         hole(r) +
         '　起始 ' +
@@ -344,6 +362,8 @@ async function inspect(id) {
         (r.source === 'pdb' ? '（估算）' : '') +
         '</p>',
     ];
+    if (meta?.ended) lines.push('<p>开局 ' + date(r.at) + ' · 结算 ' + date(meta.ended) + '</p>');
+    if (r.source === 'pdb') lines.push('<p>旧牌谱仅提供会话时间，无法确定逐手时间。</p>');
     if (meta?.skill)
       lines.push(
         '<p>对手难度 · ' +
@@ -404,6 +424,9 @@ async function inspect(id) {
           (explanation ? '<small class="intent">' + esc(explanation) + '</small>' : '') +
           (a.seat === 1 ? '（你）' : '') +
           '</span><span>' +
+          (a.at
+            ? '<small>' + new Date(a.at).toLocaleTimeString('zh-CN', { hour12: false }) + '　</small>'
+            : '') +
           (a.ms == null ? '' : '<small>' + Number(a.ms / 1000).toFixed(1) + ' 秒　</small>') +
           esc(labels[a.action] || a.action) +
           ' ' +
@@ -438,6 +461,7 @@ async function inspect(id) {
             .join(''),
       );
     $('record').innerHTML = lines.join('');
+    coaching($('record'), r, { players, hand, actions, meta });
   } catch {
     $('record').textContent = '无法加载这手牌，请重试。';
   }

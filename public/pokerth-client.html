@@ -2694,10 +2694,6 @@ function _processAvatarFile(file) {
         <div id="cf-skill-row" style="display:none;margin-top:8px">
           <div class="cf-presets-label" data-i18n="botDifficulty">Bot difficulty</div>
           <div class="cf-presets" id="cf-skill-pills">
-            <button type="button" class="cf-preset" data-skill="easy"   onclick="App.setBotSkill('easy',this)"><span class="cfp-ico">🌱</span><span class="cfp-n" data-i18n="botEasy">Easy</span></button>
-            <button type="button" class="cf-preset" data-skill="mixed"  onclick="App.setBotSkill('mixed',this)"><span class="cfp-ico">🎲</span><span class="cfp-n" data-i18n="botMixed">Mixed</span></button>
-            <button type="button" class="cf-preset" data-skill="normal" onclick="App.setBotSkill('normal',this)"><span class="cfp-ico">🎯</span><span class="cfp-n" data-i18n="botNormal">Normal</span></button>
-            <button type="button" class="cf-preset" data-skill="hard"   onclick="App.setBotSkill('hard',this)"><span class="cfp-ico">🦈</span><span class="cfp-n" data-i18n="botHard">Hard</span></button>
             <button type="button" class="cf-preset" data-skill="expert" onclick="App.setBotSkill('expert',this)"><span class="cfp-n">专家</span></button>
             <button type="button" class="cf-preset" data-skill="master" onclick="App.setBotSkill('master',this)"><span class="cfp-n">大师</span></button>
           </div>
@@ -3026,7 +3022,7 @@ function _processAvatarFile(file) {
         <button class="react-btn" onclick="App.sendReaction('⭐')" title="⭐">⭐<span class="rc" id="rcp-89"></span></button>
         </div>
   </div>
-  <div id="g-winner-overlay" class="winner-overlay" style="display:none" onclick="App.dismissWinner()"></div>
+  <div id="g-winner-overlay" class="winner-overlay" style="display:none"></div>
   <!-- End-of-game overlay: full-screen panel shown when the server sends
        EndOfGameMessage. Holds a trophy headline, the winner's name and
        avatar, the local player's session stats, and two buttons (close

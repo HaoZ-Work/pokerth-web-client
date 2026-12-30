@@ -7204,7 +7204,7 @@ const App = (() => {
             botSkill: (function(){ try { return localStorage.getItem('pth_offline_skill') || 'mixed'; } catch (e) { return 'mixed'; } })(),
             // Pause entre les mains (parité QML PauseBetweenHands) : lue en
             // direct pour être basculable en cours de partie.
-            pauseGate: function () { return _advGet('pause_hands', false) || !!window._clsBreak; } }); // _clsBreak: Stop button of the Classic table
+            pauseGate: function () { return !!window.pokerLab || _advGet('pause_hands', false) || !!window._clsBreak; } }); // _clsBreak: Stop button of the Classic table
         } catch (e) {
           setStatus('Offline init failed: ' + e.message, 'err');
           return;
@@ -9135,6 +9135,7 @@ const App = (() => {
     // friendly starting point (kid-friendly: Relaxed / Normal / Fast).
     // Difficulty pills (Training mode): persist the choice and highlight it.
     setBotSkill(v, btn) {
+      if(!['master','expert'].includes(v))v='master';
       try { localStorage.setItem('pth_offline_skill', v); } catch (e) {}
       var all = document.querySelectorAll('#cf-skill-pills .cf-preset');
       for (var i = 0; i < all.length; i++) all[i].classList.remove('active');

@@ -517,3 +517,256 @@ dialog {
 #game {
   max-width: min(100%, 290px);
 }
+
+#saves article {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0;
+  background: #e4f6ed;
+  border-color: #b3ddc8;
+}
+#saves small {
+  display: block;
+  margin-top: 3px;
+}
+#saves a {
+  white-space: nowrap;
+  background: #086053;
+  color: white;
+}
+.coach button {
+  background: #096455;
+  color: white;
+  font-size: 14px;
+  width: 100%;
+  margin-top: 5px;
+}
+.coach button:hover {
+  background: #094942;
+  color: white;
+}
+.coach details {
+  margin: 8px 0;
+}
+.coach-body b {
+  display: block;
+  margin-top: 12px;
+  color: #0b7562;
+}
+.coach p {
+  margin: 6px 0;
+  line-height: 1.75;
+}
+.coach-body p {
+  color: #183536;
+  font-size: 14px;
+}
+.drill-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #123d3d;
+  color: #eef8f3;
+  padding: 16px 21px;
+  text-decoration: none;
+  border-radius: 13px;
+  margin: 12px 0 18px;
+  font-size: 15px;
+}
+.drill-link span {
+  color: #a7ebd8;
+  font-size: 13px;
+}
+#timeline {
+  margin-top: 12px;
+  color: #52686a;
+}
+#timeline svg {
+  width: 100%;
+  display: block;
+  max-height: 215px;
+  fill: #58726d;
+  font: 12px system-ui;
+}
+#timeline .timespan {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+#timeline select {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drill-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 16px;
+  align-items: start;
+}
+#quiz {
+  text-align: center;
+  background: radial-gradient(ellipse at top, #205a54, #102e31);
+  color: #fff;
+  padding: 22px;
+}
+#quiz small,
+#quiz p {
+  color: #c6dfd8;
+}
+#quiz .gain {
+  color: #83f0bd;
+}
+#quiz .loss {
+  color: #ffb6a4;
+}
+#hole {
+  display: flex;
+  justify-content: center;
+  gap: 9px;
+  margin: 34px 0 26px;
+}
+#hole b {
+  width: 86px;
+  height: 118px;
+  background: #fdfef9;
+  border-radius: 10px;
+  padding: 8px 11px;
+  text-align: left;
+  box-shadow: 0 6px 12px #0002;
+  font: bold 29px/1.1 Georgia;
+}
+#hole b.black {
+  color: #1d3338;
+}
+#hole b.red {
+  color: #ce4735;
+}
+#hole span {
+  display: block;
+  text-align: center;
+  font-size: 52px;
+}
+#choices {
+  display: flex;
+  gap: 12px;
+  margin: 20px auto 4px;
+  max-width: 350px;
+}
+#choices button {
+  flex: 1;
+  background: #224749;
+  border-color: #587273;
+  padding: 12px;
+  font-size: 16px;
+}
+#choices button:hover,
+#quiz #commit {
+  background: #92edc9;
+  color: #0c362f;
+}
+#verdict:not(:empty) {
+  margin-top: 15px;
+  padding: 15px 10px 0;
+  border-top: 1px solid #ffffff36;
+}
+#deal {
+  margin-top: 16px;
+  background: none;
+  border: 0;
+  color: #d4ede6;
+}
+.chartbox {
+  min-width: 0;
+}
+#matrix {
+  display: grid;
+  grid-template-columns: repeat(13, 1fr);
+  gap: 2px;
+  margin-top: 12px;
+}
+#matrix button {
+  min-width: 0;
+  padding: 0;
+  aspect-ratio: 1;
+  border: 0;
+  background: #e8f0ee;
+  font-size: clamp(9px, 1vw, 12px);
+  border-radius: 4px;
+}
+#matrix button.plus-ev {
+  background: #acdacc;
+}
+#matrix button.close-ev {
+  background: #fbe2aa;
+}
+#matrix button.selected {
+  box-shadow: inset 0 0 0 2px #0e5851;
+}
+@media (max-width: 850px) {
+  .drill-grid {
+    grid-template-columns: 1fr;
+  }
+  #training .top {
+    flex-wrap: wrap;
+  }
+  #training .tools {
+    flex-wrap: wrap;
+  }
+  #quiz {
+    padding: 18px;
+  }
+  #matrix {
+    gap: 1px;
+  }
+  #matrix button {
+    font-size: clamp(8px, 2.5vw, 13px);
+  }
+  .drill-link {
+    padding: 14px;
+    font-size: 14px;
+  }
+  .drill-link span {
+    font-size: 12px;
+  }
+  .entry span:nth-child(2) {
+    min-width: 0;
+  }
+}
+#saves .forget-save {
+  padding: 4px 8px;
+  background: transparent;
+  font-size: 19px;
+  border: none;
+  color: #507c70;
+}
+#saves article > div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+#timeline p {
+  font-size: 12px;
+}
+#timeline svg text {
+  font-size: 16px;
+}
+#timeline select {
+  margin-top: 5px;
+}
+@media (max-width: 500px) {
+  #saves article {
+    padding: 12px;
+    gap: 7px;
+  }
+  #saves strong {
+    font-size: 13px;
+  }
+  #saves small {
+    font-size: 11px;
+  }
+}

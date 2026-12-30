@@ -154,8 +154,14 @@ export class FakeServer {
       this._meBusted = false; this._roAcc = 0;
     }
     this._closed = false;   // new game -> not closed
+    this.checkpoint=globalThis.pokerLab?.takeSave?.();
     const gi = (f[1] && f[1][0] instanceof Uint8Array) ? f[1][0] : null;
     if(gi){ this.rawGameInfo = gi; this._applyGameInfo(gi); }
+    if(this.checkpoint){
+      this.cfg={...this.checkpoint.cfg};
+      this.rawGameInfo=null;
+      this.players=[this.checkpoint.roster[0]];
+    }
     const info = this.rawGameInfo || this.gameInfo();
     // GameListNew first: the client's JoinGameAck handler reads games[gId]
     // (timeout / startMoney / blind schedule) which GameListNew populates.
@@ -267,7 +273,7 @@ export class FakeServer {
     this.masterSeats=null;
     const target = Math.max(2, this.cfg.maxPlayers || 2);
     while(this.players.length < target){
-      const b = this._pickBot();
+      const b = this.checkpoint?.roster[this.players.length] || this._pickBot();
       this.players.push(b);
       // Barrel multi-street : activé pour les profils qui « racontent une
       // histoire » — jamais les passifs (station), rare en easy (qui c-bet une
@@ -340,7 +346,14 @@ export class FakeServer {
     // properties of null (reading 'start') » (web.339). Start only the table
     // this call created, if it is still the current one.
     const tb = this.table;
-    this.pace(()=>{ if(tb && this.table===tb && !this.stopped) tb.start(); }, 300);
+    this.pace(()=>{
+      if(!tb || this.table!==tb || this.stopped)return;
+      if(this.checkpoint){
+        const snap=this.checkpoint;
+        this.checkpoint=null;
+        globalThis.pokerLab.restoreTable(this,snap);
+      }else tb.start();
+    },300);
   }
   // « Les Rivaux » (2.1.12-web.26): a rival is won by knocking it out yourself —
   // it busts in a hand where the player wins a share — and a boss by winning a
@@ -378,6 +391,7 @@ export class FakeServer {
   _g(){ return (11 - Math.max(1, Math.min(11, this.cfg.guiSpeed||5))) * 10; }
   // Sends later, unless the game was left (or another one started) meanwhile.
   _sendAt(name, spec, ms){
+    if(this.replaying){this._send(name,spec);return;}
     const tb=this.table;
     this.pace(()=>{ if(!this.stopped && this.table===tb) this._send(name, spec); }, ms);
   }
@@ -546,10 +560,16 @@ export class FakeServer {
   }
   _stackOf(id){ const p=this.table.players.find(x=>x.id===id); return p?p.stack:0; }
 
+  _finishAfterReview(spec,delay){
+    const table=this.table;
+    const finish=()=>{if(!this.stopped && this.table===table)this._send('EndOfGame',spec);};
+    if(globalThis.pokerLab)this._pendingNext=finish;
+    else this.pace(finish,delay);
+  }
   _onEngine(ev){
     if(this.stopped) return; const G=this.gameId;
-    if (this._ach) { try { this._ach.observe(ev, { meId: this.meId, style: this._gameStyle }); } catch (e) {} }
-    try { globalThis.pokerLab?.observe(this, ev); } catch {}
+    if (!this.replaying && this._ach) { try { this._ach.observe(ev, { meId: this.meId, style: this._gameStyle }); } catch (e) {} }
+    if(!this.replaying)try { globalThis.pokerLab?.observe(this, ev); } catch (e){ console.warn('Capture failed',e.name); }
     switch(ev.type){
       case 'handStart': {
         this._roAcc = 0; this._newRound = true;   // nouvelle main : repartir d'un accumulateur vierge
@@ -616,6 +636,8 @@ export class FakeServer {
           // délai mur réel, ne touche pas l'ordre des tirages rng.
           var _to = (this.cfg.timeout > 0 ? this.cfg.timeout : 15);
           var _canCheck = !!(ev.legal && ev.legal.canCheck);
+          if(this.restoredSeconds!=null)_to=this.restoredSeconds;
+          this.restoredSeconds=null;
           this._humanTimer = setTimeout(()=>{
             this._humanTimer = null;
             if(this.stopped || !this.table) return;
@@ -657,9 +679,9 @@ export class FakeServer {
         if(this._meBusted){
           // Joueur humain éliminé : fin immédiate (on ne déroule pas les mains
           // restantes entre bots). Place = nombre de survivants + 1.
-          var _pl=(this.table?this.table.players.filter(p=>p.in).length:0)+1;
+          var _pl=globalThis.pokerLab?.finalPlace?.() || (this.table?this.table.players.filter(p=>p.in).length:0)+1;
           var _oe=this._roAcc + 600; this._roAcc=0;
-          this.pace(()=>{ if(!this.stopped) this._send('EndOfGame',[[1,0,G],[2,0,this.meId],[3,0,_pl],[4,0,1]]); }, _oe);
+          this._finishAfterReview([[1,0,G],[2,0,this.meId],[3,0,_pl],[4,0,1]], _oe);
           break;   // ne pas enchaîner nextHand
         }
         // The chosen « delay between hands » stays a minimum at the fast speeds.
@@ -683,10 +705,10 @@ export class FakeServer {
         var _go=this._roAcc; this._roAcc = 0;
         this._rivalBosses(ev.winnerId, _go);
         if(this._meBusted){
-          var _pl2=(this.table?this.table.players.filter(p=>p.in).length:0)+1;
-          this.pace(()=>{ if(!this.stopped) this._send('EndOfGame',[[1,0,G],[2,0,ev.winnerId||this.meId],[3,0,_pl2],[4,0,1]]); }, _go + 200);
+          var _pl2=globalThis.pokerLab?.finalPlace?.() || (this.table?this.table.players.filter(p=>p.in).length:0)+1;
+          this._finishAfterReview([[1,0,G],[2,0,ev.winnerId||this.meId],[3,0,_pl2],[4,0,1]], _go + 200);
         } else {
-          this.pace(()=>{ if(!this.stopped) this._send('EndOfGame',[[1,0,G],[2,0,ev.winnerId||this.meId]]); }, _go + 200);  // close happens on return-to-lobby (leave)
+          this._finishAfterReview([[1,0,G],[2,0,ev.winnerId||this.meId]], _go + 200);  // close happens on return-to-lobby (leave)
         }
         break;
       }

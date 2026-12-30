@@ -33,6 +33,7 @@ After=poker-lab-db.service
 [Service]
 WorkingDirectory=$PWD
 Environment=LAB_TAILNET=1
+EnvironmentFile=-$state/coach.env
 ExecStart=$(command -v node) lab/server.mjs
 Restart=on-failure
 RestartSec=5

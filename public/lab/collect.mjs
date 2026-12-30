@@ -1,3 +1,4 @@
+import * as checkpoint from './checkpoint.mjs';
 import './roster.mjs';
 import { drain, upload } from './sync.mjs';
 
@@ -22,6 +23,15 @@ function status(n) {
   }
 }
 window.pokerLab = {
+  handTime: () => meta?.started || Date.now(),
+  finalPlace: () => meta?.place,
+  pause: checkpoint.pause,
+  takeSave: checkpoint.takeSave,
+  hydrate: checkpoint.hydrate,
+  restoreTable(server, s) {
+    meta = s.meta;
+    checkpoint.restoreTable(server, s);
+  },
   observe(server, ev) {
     if (ev.type === 'handStart') {
       const t = server.table;
@@ -57,14 +67,21 @@ window.pokerLab = {
             ? 'showdown'
             : 'folded';
       meta.net = end - meta.stack;
+      meta.ended = new Date().toISOString();
       meta.endStack = end;
       const remaining = server.table.players.filter((p) => p.stack > 0);
       const left = remaining.length;
       meta.winnerId = left === 1 ? remaining[0].id : null;
-      meta.place = !end ? left + 1 : left === 1 ? 1 : null;
+      const t = server.table;
+      const initial = (p) =>
+        p.stack + (t.h.committed[p.id] || 0) - (t.h.results?.find((r) => r.playerId === p.id)?.won || 0);
+      const above = t.players.filter((p) => p.stack === 0 && initial(p) > meta.stack).length;
+      meta.place = !end ? left + above + 1 : left === 1 ? 1 : null;
     }
+    checkpoint.recordEvent(server, ev, meta);
   },
   checkArchive(el) {
+    checkpoint.finished();
     const rec = window._handlog;
     const link = document.createElement('a');
     link.className = 'archive-status';
@@ -114,7 +131,7 @@ window.pokerLab = {
     return meta?.winnerId ?? null;
   },
   turn() {
-    start = performance.now();
+    start = performance.now() - checkpoint.timerStart();
   },
   timing(seat, action) {
     const t = { at: new Date().toISOString() };
@@ -126,10 +143,13 @@ window.pokerLab = {
       t.ms = Math.round(performance.now() - start);
       start = null;
     }
-    return t;
+    const time = checkpoint.restoreTime(t);
+    checkpoint.rememberTime(time);
+    return time;
   },
   async capture(rec, hand, actions) {
     if (!meta || meta.sent || !Number.isInteger(meta.net)) return;
+    meta.ended = new Date().toISOString();
     const sid = rec.sessionId,
       game = rec._curGame;
     const players = rec.players.filter((p) => p.uniqueGameID === hand.uniqueGameID);
@@ -140,6 +160,7 @@ window.pokerLab = {
         JSON.stringify(packet),
       );
       meta.sent = true;
+      checkpoint.save();
       await drain(status);
     } catch {
       try {
@@ -154,3 +175,5 @@ window.pokerLab = {
 drain(status);
 setInterval(() => drain(status), 10000);
 window.addEventListener('online', () => drain(status));
+
+checkpoint.beginRestore();

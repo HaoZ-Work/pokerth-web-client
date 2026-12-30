@@ -1,15 +1,31 @@
-# Poker Lab v0.2
+# Poker Lab v0.3
 
 [独立评测、Codex 与 Claude 对赛报告](eval/README.md)
 
-私人机器人训练与复盘，基于 PokerTH Web Client 2.1.12-web.46（上游 1db855c）。使用现有 Node 模块和 pg，单独启动训练服务。原来的代理和多人服务器无需运行。无真钱、模型调用、广告或第三方分析上传。
+私人机器人训练与复盘，基于 PokerTH Web Client 2.1.12-web.46（上游 1db855c）。使用现有 Node 模块和 pg，单独启动训练服务。原来的代理和多人服务器无需运行。仅使用虚拟筹码。日常对战和数学训练全部在本地计算。仅点击 AI 教练按钮时调用外部模型。
 
 ## 使用
 
 1. 用同一 Tailscale 用户的设备打开 DEV 地址，点「开始训练」，填昵称，点「连接」。要跟原来合并统计，请一直用同一个昵称。
-2. 选择人数、盲注和机器人难度，创建牌桌。保留高级选项里的手牌记录。每手正常结束后自动上传。牌桌的「复盘」会另开窗口，未结束的对局不会暂停。
+2. 选择人数、盲注以及专家或大师。每手都要确认「继续」才会发下一手，最后一手确认后才显示整场结果。每手完成后自动归档。点「暂停」或结算页的「保存退出」，从首页「继续牌局」恢复。「复盘」另开页面，不会自动暂停。
 3. 首页可按昵称、人数、来源和场次过滤。逐手柱状图、列表都可打开牌谱。筛选后，上一手对照只使用同场相邻、两手都符合条件的样本。行为差异不能直接说明心理状态。
 4. 迁移官网的牌局时，使用原浏览器的「高级选项 → 日志消息 → 管理日志 → 另存为…」，逐会话导出 .pdb。在本站首页点「导入牌谱」，可多选。推荐保留原始文件。只导入本人在座位 1 的训练日志。现有 PokerTH 日志窗口的导入仍只写入浏览器，集中归档请使用首页。
+
+## 存档和时间
+
+存档仅保存在当前浏览器的当前站点。每个未完成场次独立存一份，包含当前手牌、剩余牌堆、已提交动作、机器人公开观察、筹码、盲注进度、行动倒计时和结算状态。存档属于私有数据，不要外传。恢复时重建引擎和显示状态，已做的下注不会重新扣款。尚未执行的机器人决策可以重新计算。暂停后可关闭网页。更换地址、清除网站数据和使用隐私浏览都可能让存档不可用。训练时不要在多个标签页重复恢复同一份存档。结束整场后自动移除该存档。
+
+牌桌结算以起始筹码和终局筹码计算净变化，分回额扣除净变化得到投入总额。未跟注的退回也可能包含在分回额中。筹码排名根据本手结束时筹码排序，平手并列，同手被淘汰者按手前筹码排序。牌型序位 1/10 为皇家同花顺，10/10 为高牌。未公开的牌不展示。弃牌者自己的牌型按已发出的公共牌标注，不能参与争池。
+
+每手开局写入 PostgreSQL 的 played_at 和 record.meta.started，结算写入 record.meta.ended，动作记录 at，使用 UTC 时间，界面按浏览器当地时间显示。按天、小时查看手数、入池率和加注率。只有会话时间的旧导入牌谱不参与趋势统计，历史数据不补造时间。暂停间隔属于自然经过的时间，个人操作耗时排除主动暂停时间。
+
+## 短码训练和教练
+
+首页「短码单挑」支持小盲先手、大盲面对全押两种题型。选择 5、8、10、12、15、20 BB，点格子或换题。先选动作再看 EV。范围表和普通牌局的跟注门槛不调用 API。表格由 node lab/eval/solve.mjs --tables 生成。假设只有全押、跟注或弃牌，无前注、无抽水，牌类组合考虑移除效应。正常牌桌允许更多下注尺度，复盘只在适合时给出简化参考，相邻深度用线性插值。模型无法替代精确计算。
+
+已结算手牌可选择单手复盘，选定已完赛场次可选择整场诊断。只向 OpenAI 传递匿名行动、位置、本人牌和决策时公共牌、计算结果及必要汇总。整场提取最多三个大额跟注压力场景。浏览器按手牌或场次缓存，服务端也有内存缓存，重启或清除缓存后再次请求可能重新计费。每小时最多 30 次新请求，同时最多两次。输出是教学建议，可能出错。旧数据只有原始牌谱提供的信息。
+
+服务读取用户私有目录 ~/.local/share/poker-lab/coach.env 的 LAB_BWS_PROJECT 和 LAB_OPENAI_ITEM 两个条目名。密钥由 secret-access 的 agent-secret 按单次请求注入给 openai-api 的 oai.py，不写入该文件。未配置时仍可使用牌桌、存档和本地数学工具。不要将部署文件或凭据提交进仓库。
 
 ## DEV 安装
 
@@ -50,12 +66,17 @@ export PGHOST="$HOME/.local/share/poker-lab" PGPORT=55486
 createdb -O pokerlab poker_lab_test
 psql -U pokerlab -d poker_lab_test -v ON_ERROR_STOP=1 -f lab/migrations/001.sql
 node lab/db-test.mjs
+node lab/study-test.mjs
 node scripts/test-handlog.mjs
 node scripts/test-bots.mjs
 node scripts/test-engine-determinism.mjs
 LAB_TEST_DB=poker_lab_test LAB_PORT=8787 node lab/server.mjs
 # 在另一个终端执行
 node lab/browser-test.mjs
+node lab/settlement-browser.mjs
+node lab/resume-test.mjs
+node lab/study-browser.mjs
+# coach-test.mjs uses the QA alias and makes a paid request when explicitly run.
 ```
 
 验收覆盖建表、约束、重复上报、盲注和全押、创建牌桌、断线补传、重新载入、复盘、导出再导入及筛选。未来升级先在独立测试库保留旧数据执行迁移，比较记录数并重放测试牌。实际个人库仅做只读检查。没有 Staging 或 PROD 部署。
@@ -135,6 +156,10 @@ node lab/expert-test.mjs
 node lab/roster-test.mjs
 node lab/match-test.mjs master
 node lab/browser-test.mjs
+node lab/settlement-browser.mjs
+node lab/resume-test.mjs
+node lab/study-browser.mjs
+# coach-test.mjs uses the QA alias and makes a paid request when explicitly run.
 # Rebuild the generated preflop matrix only when needed
 node lab/build-ranges.mjs
 ```

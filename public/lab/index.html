@@ -15,6 +15,7 @@
       </nav>
     </header>
     <main>
+      <section id="saves" hidden></section>
       <section class="top">
         <div>
           <div class="over">TRAINING JOURNAL</div>
@@ -25,6 +26,9 @@
           ><input id="file" type="file" multiple accept=".pdb" hidden />
         </div>
       </section>
+      <a class="drill-link" href="/lab/drill.html"
+        ><strong>短码单挑 · 数学训练</strong><span>全押、跟注与弃牌 ↗</span></a
+      >
       <div id="notice" role="status" hidden></div>
       <div class="filters">
         <select id="hero" aria-label="玩家">
@@ -45,10 +49,6 @@
           <option value="">全部难度</option>
           <option value="master">大师</option>
           <option value="expert">专家</option>
-          <option value="hard">困难</option>
-          <option value="normal">普通</option>
-          <option value="easy">简单</option>
-          <option value="mixed">混合</option>
           <option value="unknown">未记录</option>
         </select>
         <select id="game" aria-label="场次">
@@ -66,6 +66,21 @@
       </section>
       <div id="content" hidden>
         <section id="stats"></section>
+        <article class="coach behavior" id="session-coach" hidden></article>
+        <article class="behavior">
+          <div class="row">
+            <h2>打法随时间的变化</h2>
+            <select id="period" aria-label="统计周期">
+              <option value="day">按天</option>
+              <option value="hour">按小时</option>
+            </select>
+          </div>
+          <p>
+            灰柱为手数，<b class="gain">绿线为入池率</b>，<b class="loss">橙线为翻前加注率</b
+            >。使用本机时区，仅统计有逐手时间的对局。
+          </p>
+          <div id="timeline"></div>
+        </article>
         <article class="behavior" id="finishes" hidden></article>
         <div class="duo">
           <article>

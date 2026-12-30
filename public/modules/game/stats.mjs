@@ -408,7 +408,7 @@ function recordHand(won, delta, myCardsPair) {
   S._stats.history.push({ num: S.handNum, delta: delta, won: won,
     cards: myCardsPair });
   if (S._stats.history.length > 20) S._stats.history.shift();
-  _lifeRecordHand(won, delta);
+  if (!window.pokerLab?.reopenedResult) _lifeRecordHand(won, delta);
   if (S._statsOpen) renderStats();
 }
 

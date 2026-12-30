@@ -281,6 +281,7 @@ const ASSETS = [
   '/modules/ui/ctl-keyboard.mjs',
   '/modules/ui/remote.mjs',
   '/modules/help/content/en.mjs',
+  '/lab/settlement.mjs',
   '/modules/offline/engine.mjs',
   '/modules/offline/bots.mjs',
   '/modules/offline/expert.mjs',

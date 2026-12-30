@@ -60,6 +60,7 @@ for (let i = 0; i < n; i++)
     E[j * n + i] = 1 - count / iters;
   }
 const policy = {};
+const gains = {};
 for (const depth of [5, 8, 10, 12, 15, 20]) {
   const p = new Float64Array(n).fill(0.5),
     c = new Float64Array(n).fill(0.5);
@@ -74,6 +75,19 @@ for (const depth of [5, 8, 10, 12, 15, 20]) {
         push[i] += W[k] * (0.5 + 1 + c[j] * (showdown - 1));
         call[j] += W[k] * p[i] * (1 - showdown);
       }
+    if (t === 2001) {
+      // Normalize by the number of opposing combinations, conditional on a shove for BB.
+      for (const [pos, values] of [
+        ['SB', push],
+        ['BB', call],
+      ]) {
+        gains[pos + depth] = Array.from(values, (v, i) => {
+          let den = 0;
+          for (let j = 0; j < n; j++) den += W[i * n + j] * (pos === 'SB' ? 1 : p[j]);
+          return Math.round((v / den) * 1000) / 1000;
+        });
+      }
+    }
     for (let i = 0; i < n; i++) {
       p[i] += (Number(push[i] > 0) - p[i]) / t;
       c[i] += (Number(call[i] > 0) - c[i]) / t;
@@ -89,4 +103,11 @@ for (const depth of [5, 8, 10, 12, 15, 20]) {
       ).join('');
     }
 }
-fs.writeFileSync(process.argv[2] + '/numeric-push.json', JSON.stringify(policy));
+if (process.argv.includes('--tables')) {
+  fs.writeFileSync(
+    'public/lab/push-values.mjs',
+    '// Generated with node lab/eval/solve.mjs --tables. EV above folding, in BB.\nexport const gains = ' +
+      JSON.stringify(gains) +
+      ';\n',
+  );
+} else fs.writeFileSync(process.argv[2] + '/numeric-push.json', JSON.stringify(policy));

@@ -12,6 +12,7 @@
 // Les onclick des overlays gardent App.* (résolu par l'environnement
 // global au clic, comme avant).
 // ═══════════════════════════════════════════════════════════════════
+import { settlement } from '../../lab/settlement.mjs';
 import { S } from '../game/state.mjs';
 import { t } from '../i18n.mjs';
 import { esc } from '../ui/misc.mjs';
@@ -246,6 +247,10 @@ function showWinnerOverlay(winners) {
   var ov = document.getElementById('g-winner-overlay');
   if (!ov || !winners || winners.length === 0) return;
 
+  if(window.pokerLab){
+    settlement(ov,S,winners,()=>dismissWinner(true));
+    return;
+  }
   var mainWinner = winners[0];
   var isMyWin = winners.some(function(w){ return w.pid === S.myId; });
   // Big-win sound trigger: when *I* win, decide between a regular winner
@@ -442,9 +447,10 @@ function showWinnerOverlay(winners) {
     window._winnerTimer = setTimeout(function(){ dismissWinner(); }, 12000);
 }
 
-function dismissWinner() {
+function dismissWinner(confirmed=false) {
+  if(window.pokerLab && !confirmed && window.PthState?.amInGame && document.querySelector("#g-winner-overlay .settle"))return;
   var ov = document.getElementById('g-winner-overlay');
-  if (ov) ov.style.display = 'none';
+  if (ov) {ov.style.display='none'; if(window.pokerLab)ov.replaceChildren();}
   clearTimeout(window._winnerTimer);
   var nb = document.getElementById('g-next-hand-btn');
   if (nb) nb.style.display = 'none';

@@ -81,14 +81,19 @@ try {
   await p.evaluate(() => window.PokerOffline.setSpeed(10));
   const end = p.locator('#g-endgame-overlay');
   let clicked = 0;
+  let confirmations = 0;
   const deadline = Date.now() + 180000;
   while (!(await end.isVisible()) && Date.now() < deadline) {
     const dismiss = p.locator('.winner-dismiss:visible');
-    if (await dismiss.count())
+    if (await dismiss.count()) {
+      await p.waitForTimeout(380);
+      await shot('settled');
+      confirmations++;
       await dismiss
         .first()
         .click({ timeout: 500 })
         .catch(() => {});
+    }
     const action = clicked === 0 ? '.btn-fold' : '.btn-check,.btn-call';
     const play = p
       .locator('#g-actions .btn-action:visible:enabled:not([onclick*="armPreAction"]):is(' + action + ')')
@@ -125,6 +130,11 @@ try {
   );
   console.log('counts', observed.length, local, rows.length);
   assert.equal(rows.length, observed.length);
+  assert.equal(confirmations, rows.length);
+  assert.equal(
+    await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('lab.save.v1.')).length),
+    0,
+  );
   assert.equal(local.hands, rows.length);
   assert.equal(
     local.actions,
@@ -147,6 +157,9 @@ try {
   for (const [i, row] of rows.entries()) {
     const x = observed[i];
     const { meta, hand, actions } = row.record;
+    assert.equal(new Date(meta.started).toISOString(), row.played_at.toISOString());
+    assert(Date.parse(meta.ended) >= Date.parse(meta.started));
+    assert(actions.every((a) => Number.isFinite(Date.parse(a.at))));
     const moves = actions.filter((a) => Object.values(names).includes(a.action));
     console.log(
       'hand',

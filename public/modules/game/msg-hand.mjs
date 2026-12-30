@@ -220,6 +220,7 @@ function onGameStartInitial(sub) {
         var _hlSeatMap = S.seats.map(function(pid){
           return { pid: pid, seat: logSeatOf(S.seats, S.myId, pid), name: window.getPlayerName(pid) };
         });
+        window.pokerLab?.hydrate?.(S,window._handlog);
         window._handlog.onGameStart({
           gameID: S.gId, startMoney: S.gameStartMoney || 0,
           startSb: S.smallBlind || 0, dealerSeat: logSeatOf(S.seats, S.myId, S.dealerPid),

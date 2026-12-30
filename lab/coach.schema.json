@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "spot": {"type": "string"},
+    "review": {"type": "string"},
+    "practice": {"type": "string"}
+  },
+  "required": ["spot", "review", "practice"],
+  "additionalProperties": false
+}

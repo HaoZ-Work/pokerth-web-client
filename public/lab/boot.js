@@ -1,4 +1,7 @@
 try {
+  if (!['expert', 'master'].includes(localStorage.getItem('pth_offline_skill')))
+    localStorage.setItem('pth_offline_skill', 'master');
+  for (const key of ['pause_hands', 'winner_popup', 'stats_track']) localStorage.setItem('pth_' + key, '1');
   for (const [k, v] of Object.entries({
     lang: 'zh',
     guide_offered: '1',

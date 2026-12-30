@@ -1,3 +1,4 @@
+import { coach } from './coach.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -95,6 +96,28 @@ async function serve(req, res) {
   if (p === '/__ver') return send({ v: 1 });
   if (p === '/api/forumfeed' || p === '/api/events') return send({ items: [], events: [] });
   if (p === '/api/botfile') return send([]);
+  if (req.method === 'POST' && /^\/api\/coach\/(?:session\/)?\d+$/.test(p)) {
+    if (req.headers.origin !== 'http://' + host || req.headers['content-type'] !== 'application/json')
+      return send({}, 403);
+    const id = p.split('/').pop();
+    const session = p.startsWith('/api/coach/session/');
+    const { rows } = await pool.query(
+      session
+        ? `SELECT h.hand_no,h.players,h.position,h.vpip,h.pfr,h.net::float8 AS net,h.record
+      FROM training_hand AS last JOIN training_hand AS h USING (session_key,game_no,hero)
+      WHERE last.id=$1 AND last.place IS NOT NULL AND h.hand_no<=last.hand_no ORDER BY h.hand_no`
+        : 'SELECT record FROM training_hand WHERE id=$1',
+      [id],
+    );
+    if (!rows.length) return send({}, 404);
+    const answer = session ? coach('session.' + id, rows) : coach(id, rows[0].record);
+    if (!answer) return send({}, 429);
+    try {
+      return send(await answer);
+    } catch {
+      return send({ error: 'coach_unavailable' }, 503);
+    }
+  }
   if (req.method === 'POST' && p === '/api/hands') {
     if (req.headers.origin !== 'http://' + host || req.headers['content-type'] !== 'application/json')
       return send({}, 403);
