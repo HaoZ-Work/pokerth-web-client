@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process';
 import os from 'node:os';
+import { matchesCoach, models } from '../public/lab/coach-options.mjs';
 import { study } from '../public/lab/study.mjs';
 
 const pending = new Map(),
   cache = new Map();
 let recent = [];
-const model = 'gpt-6.2-sol';
 export function coachInput(record) {
   const valid = new Set([
     'posts small blind',
@@ -89,10 +89,14 @@ export function sessionInput(rows) {
     largestCallDecisions: pricePoints,
   };
 }
-export function coach(id, record) {
-  if (!process.env.LAB_BWS_PROJECT || !process.env.LAB_OPENAI_ITEM) throw Error('coach not configured');
-  if (cache.has(id)) return Promise.resolve(cache.get(id));
-  if (pending.has(id)) return pending.get(id);
+export function coach(id, record, options) {
+  const { model, effort } = options;
+  const key = [id, model, effort].join(':');
+  if (cache.has(key)) return Promise.resolve(cache.get(key));
+  if (pending.has(key)) return pending.get(key);
+  const openai = models[model].provider === 'OpenAI';
+  const item = openai ? process.env.LAB_OPENAI_ITEM : process.env.LAB_ANTHROPIC_ITEM;
+  if (!process.env.LAB_BWS_PROJECT || !item) throw Error('coach not configured');
   recent = recent.filter((t) => Date.now() - t < 3600000);
   if (recent.length >= 30 || pending.size >= 2) return null;
   recent.push(Date.now());
@@ -109,20 +113,10 @@ export function coach(id, record) {
       'run',
       process.env.LAB_BWS_PROJECT,
       '--map',
-      process.env.LAB_OPENAI_ITEM + '=OPENAI_API_KEY',
+      item + (openai ? '=OPENAI_API_KEY' : '=ANTHROPIC_API_KEY'),
       '--',
-      'python3',
-      os.homedir() + '/.agents/skills/openai-api/scripts/oai.py',
-      '-m',
-      model,
-      '-e',
-      'low',
-      '--max-output-tokens',
-      '1200',
-      '--json-schema',
-      'lab/coach.schema.json',
-      '--instructions',
-      prompt,
+      process.execPath,
+      'lab/coach-provider.mjs',
     ];
     const child = execFile(
       os.homedir() + '/.agents/skills/secret-access/scripts/agent-secret',
@@ -131,24 +125,17 @@ export function coach(id, record) {
         env: {
           HOME: os.homedir(),
           PATH: os.homedir() + '/.local/bin:/usr/local/bin:/usr/bin:/bin',
-          OPENAI_BASE_URL: 'https://api.openai.com/v1',
         },
-        timeout: 50000,
+        timeout: 185000,
         maxBuffer: 64000,
       },
       (err, out) => {
         if (err) return reject(new Error('coach unavailable'));
         try {
-          const answer = JSON.parse(out);
-          if (
-            !['spot', 'review', 'practice'].every(
-              (k) => typeof answer[k] === 'string' && answer[k].length > 0,
-            )
-          )
-            throw Error();
-          const response = { model, spot: answer.spot, review: answer.review, practice: answer.practice };
+          const response = JSON.parse(out);
+          if (!matchesCoach(response, options)) throw Error();
           if (cache.size >= 80) cache.delete(cache.keys().next().value);
-          cache.set(id, response);
+          cache.set(key, response);
           resolve(response);
         } catch {
           reject(new Error('invalid coaching output'));
@@ -156,8 +143,8 @@ export function coach(id, record) {
       },
     );
     child.stdin.on('error', () => {});
-    child.stdin.end(JSON.stringify(facts));
-  }).finally(() => pending.delete(id));
-  pending.set(id, task);
+    child.stdin.end(JSON.stringify({ options, prompt, facts }));
+  }).finally(() => pending.delete(key));
+  pending.set(key, task);
   return task;
 }

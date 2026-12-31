@@ -1,3 +1,4 @@
+import { models, efforts, coachOptions, matchesCoach } from './coach-options.mjs';
 import { rounds, study } from './study.mjs';
 const pct = (v) => +v.toFixed(1) + '%';
 export function coaching(root, row, packet) {
@@ -68,14 +69,76 @@ export function sessionCoach(root, row) {
   root.hidden = !row;
   if (row) buttons(root, row, true);
 }
+
+const pending = new Map();
+const preferenceKey = 'lab.coach.preference';
+function preference() {
+  try {
+    const saved = coachOptions(JSON.parse(localStorage.getItem(preferenceKey)));
+    if (saved) return saved;
+  } catch {}
+  return coachOptions({});
+}
+
+async function request(path, options, key) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(options),
+  });
+  if (!response.ok) throw Error(String(response.status));
+  const data = await response.json();
+  if (!matchesCoach(data, options)) throw Error('mismatched review');
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch {}
+  return data;
+}
+
 function buttons(section, row, session) {
   const area = document.createElement('div');
   area.className = 'coach-body';
   const button = document.createElement('button');
-  button.textContent = session ? '请 AI 教练复盘整场' : '请 AI 教练复盘这手';
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
-  const key = 'lab.coach.v1.' + (session ? 'session.' : '') + row.sid + '.' + row.game + '.' + row.num;
+  const title = document.createElement('h3');
+  title.textContent = session ? '整场诊断 · 第 ' + row.game + ' 场' : '赛后教练';
+  const controls = document.createElement('div');
+  controls.className = 'coach-settings';
+  const selected = preference();
+  function menu(name, caption, items) {
+    const label = document.createElement('label');
+    label.textContent = caption;
+    const select = document.createElement('select');
+    select.name = name;
+    for (const [value, text] of Object.entries(items)) select.add(new Option(text.label || text, value));
+    select.value = selected[name];
+    select.onchange = () => {
+      selected[name] = select.value;
+      try {
+        localStorage.setItem(preferenceKey, JSON.stringify(selected));
+      } catch {}
+      render();
+    };
+    label.append(select);
+    controls.append(label);
+    return select;
+  }
+  const model = menu('model', 'AI 教练', models);
+  const effort = menu('effort', '思考强度', efforts);
+  section.append(title, controls, area, button, status);
+  const path = '/api/coach/' + (session ? 'session/' : '') + row.id;
+  const key = () =>
+    [
+      'lab.coach.v2',
+      session ? 'session' : 'hand',
+      row.id,
+      row.sid,
+      row.game,
+      row.num,
+      selected.model,
+      selected.effort,
+    ].join('.');
   function show(data) {
     area.replaceChildren();
     for (const [k, name] of [
@@ -89,41 +152,55 @@ function buttons(section, row, session) {
       body.textContent = data[k];
       area.append(head, body);
     }
-    status.textContent = 'OpenAI · ' + data.model + ' · 训练建议，仅供参考';
+    status.textContent =
+      models[data.model].label + ' · 思考强度' + efforts[data.effort] + ' · 训练建议，仅供参考';
     button.hidden = true;
   }
-  const label = document.createElement('h3');
-  label.textContent = session ? '整场诊断 · 第 ' + row.game + ' 场' : '赛后教练';
-  section.append(label, area, button, status);
-  status.textContent =
-    '点击后使用 OpenAI API（按次计费）。只发送匿名化的' +
-    (session ? '本场统计和最多三手的关键决策' : '本手决策和数学结果') +
-    '，不发送昵称、时间、存档或对手底牌。';
-  try {
-    const saved = localStorage.getItem(key);
-    if (saved) show(JSON.parse(saved));
-  } catch {}
-  button.onclick = async () => {
-    button.disabled = true;
-    status.textContent = '正在分析你的行动顺序和跟注价格…';
-    try {
-      const response = await fetch('/api/coach/' + (session ? 'session/' : '') + row.id, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}',
-      });
-      if (!response.ok) throw Error(String(response.status));
-      const data = await response.json();
-      show(data);
+  function loading(active) {
+    model.disabled = effort.disabled = button.disabled = active;
+    button.textContent = active ? '正在复盘…' : session ? '请 AI 教练复盘整场' : '请 AI 教练复盘这手';
+  }
+  async function render() {
+    area.replaceChildren();
+    button.hidden = false;
+    const id = key();
+    const task = pending.get(id);
+    loading(!!task);
+    if (!task) {
       try {
-        localStorage.setItem(key, JSON.stringify(data));
+        const data = JSON.parse(localStorage.getItem(id));
+        if (matchesCoach(data, selected)) return show(data);
       } catch {}
+      status.textContent =
+        '点击后仅调用 ' +
+        models[selected.model].provider +
+        ' API，按用量计费。' +
+        (selected.effort === 'max' ? '最高档耗时和费用可能更高。' : '') +
+        '只发送匿名化的' +
+        (session ? '本场统计和最多三手的关键决策' : '本手决策和数学结果') +
+        '，不发送昵称、时间、存档或对手底牌。';
+      return;
+    }
+    status.textContent = models[selected.model].label + ' 正在分析行动和跟注价格，请稍候。';
+    try {
+      show(await task);
     } catch (error) {
       status.textContent =
         error.message === '429'
           ? '请求过于频繁，请稍后再试。'
-          : '教练暂时不可用，可稍后重试。本地数学结果仍可查看。';
-      button.disabled = false;
+          : '所选教练暂时不可用，可稍后重试。本地数学结果仍可查看。';
+    } finally {
+      loading(false);
     }
+  }
+  button.onclick = () => {
+    const id = key();
+    if (!pending.has(id))
+      pending.set(
+        id,
+        request(path, { ...selected }, id).finally(() => pending.delete(id)),
+      );
+    render();
   };
+  render();
 }

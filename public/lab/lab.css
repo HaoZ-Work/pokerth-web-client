@@ -536,6 +536,34 @@ dialog {
   background: #086053;
   color: white;
 }
+
+.coach-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(94px, 30%);
+  gap: 10px;
+  margin: 10px 0 6px;
+}
+dialog .coach-settings {
+  scroll-margin-top: 74px;
+}
+@media (max-width: 360px) {
+  .coach-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.coach-settings label {
+  color: var(--muted);
+  font-size: 13px;
+  min-width: 0;
+}
+.coach-settings select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 9px;
+  font-size: 16px;
+  color: #123d3d;
+}
 .coach button {
   background: #096455;
   color: white;

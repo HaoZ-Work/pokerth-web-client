@@ -1,3 +1,4 @@
+import { coachOptions } from '../public/lab/coach-options.mjs';
 import { coach } from './coach.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -99,6 +100,17 @@ async function serve(req, res) {
   if (req.method === 'POST' && /^\/api\/coach\/(?:session\/)?\d+$/.test(p)) {
     if (req.headers.origin !== 'http://' + host || req.headers['content-type'] !== 'application/json')
       return send({}, 403);
+    const chunks = [];
+    let size = 0;
+    for await (const b of req) {
+      if ((size += b.length) > 1024) return send({}, 413);
+      chunks.push(b);
+    }
+    let options;
+    try {
+      options = coachOptions(JSON.parse(Buffer.concat(chunks).toString()));
+    } catch {}
+    if (!options) return send({ error: 'invalid_coach_options' }, 400);
     const id = p.split('/').pop();
     const session = p.startsWith('/api/coach/session/');
     const { rows } = await pool.query(
@@ -110,9 +122,9 @@ async function serve(req, res) {
       [id],
     );
     if (!rows.length) return send({}, 404);
-    const answer = session ? coach('session.' + id, rows) : coach(id, rows[0].record);
-    if (!answer) return send({}, 429);
     try {
+      const answer = session ? coach('session.' + id, rows, options) : coach(id, rows[0].record, options);
+      if (!answer) return send({}, 429);
       return send(await answer);
     } catch {
       return send({ error: 'coach_unavailable' }, 503);

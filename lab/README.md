@@ -23,9 +23,11 @@
 
 首页「短码单挑」支持小盲先手、大盲面对全押两种题型。选择 5、8、10、12、15、20 BB，点格子或换题。先选动作再看 EV。范围表和普通牌局的跟注门槛不调用 API。表格由 node lab/eval/solve.mjs --tables 生成。假设只有全押、跟注或弃牌，无前注、无抽水，牌类组合考虑移除效应。正常牌桌允许更多下注尺度，复盘只在适合时给出简化参考，相邻深度用线性插值。模型无法替代精确计算。
 
-已结算手牌可选择单手复盘，选定已完赛场次可选择整场诊断。只向 OpenAI 传递匿名行动、位置、本人牌和决策时公共牌、计算结果及必要汇总。整场提取最多三个大额跟注压力场景。浏览器按手牌或场次缓存，服务端也有内存缓存，重启或清除缓存后再次请求可能重新计费。每小时最多 30 次新请求，同时最多两次。输出是教学建议，可能出错。旧数据只有原始牌谱提供的信息。
+已结算手牌可做单手复盘。选定已完赛场次后还可做整场诊断。两个入口都能选择 GPT-6.3 Astra 或 Claude Opus 5.6，思考强度可以选「高」或「最高」。首次默认 GPT-6.3 Astra 和「高」，以后打开复盘时浏览器记住上次选择。切换选项不发请求。点击复盘按钮后只调用选中的一家官方 API，不会自动换模型或降低强度。按用量计费，「最高」可能更慢、花费更多。输出包含关键决策、判断依据和练习，可能出错。
 
-服务读取用户私有目录 ~/.local/share/poker-lab/coach.env 的 LAB_BWS_PROJECT 和 LAB_OPENAI_ITEM 两个条目名。密钥由 secret-access 的 agent-secret 按单次请求注入给 openai-api 的 oai.py，不写入该文件。未配置时仍可使用牌桌、存档和本地数学工具。不要将部署文件或凭据提交进仓库。
+只向所选的 OpenAI 或 Anthropic 传递匿名行动、位置、本人牌和决策时公共牌、计算结果及必要汇总。整场提取最多三个大额跟注压力场景。浏览器和服务端按单手或场次、模型、思考强度分别缓存结果。旧版建议不作为新模型的结果。切回已缓存的组合可直接查看，缓存失效后再次请求可能重新计费。每小时最多 30 次新请求，同时最多两次。旧数据只有原始牌谱提供的信息。
+
+服务读取用户私有目录 `~/.local/share/poker-lab/coach.env` 中的 Bitwarden 项目名 `LAB_BWS_PROJECT` 和条目名 `LAB_OPENAI_ITEM`、`LAB_ANTHROPIC_ITEM`。密钥由 secret-access 的 agent-secret 按单次请求注入给 `lab/coach-provider.mjs`，无需在文件中保存密钥。仅配置其中一家时另一家不可用。未配置时仍可使用牌桌、存档和本地数学工具。不要将部署文件或凭据提交进仓库。
 
 ## DEV 安装
 
@@ -67,6 +69,7 @@ createdb -O pokerlab poker_lab_test
 psql -U pokerlab -d poker_lab_test -v ON_ERROR_STOP=1 -f lab/migrations/001.sql
 node lab/db-test.mjs
 node lab/study-test.mjs
+node lab/coach-provider-test.mjs
 node scripts/test-handlog.mjs
 node scripts/test-bots.mjs
 node scripts/test-engine-determinism.mjs
@@ -76,7 +79,8 @@ node lab/browser-test.mjs
 node lab/settlement-browser.mjs
 node lab/resume-test.mjs
 node lab/study-browser.mjs
-# coach-test.mjs uses the QA alias and makes a paid request when explicitly run.
+# Optional paid smoke test on PokerLab-QA. Set GAME to a finished QA session to test both scopes.
+# PAID_COACH=1 GAME='YYYY-MM-DD_HHMMSS / 1' node lab/coach-test.mjs
 ```
 
 验收覆盖建表、约束、重复上报、盲注和全押、创建牌桌、断线补传、重新载入、复盘、导出再导入及筛选。未来升级先在独立测试库保留旧数据执行迁移，比较记录数并重放测试牌。实际个人库仅做只读检查。没有 Staging 或 PROD 部署。
@@ -159,7 +163,8 @@ node lab/browser-test.mjs
 node lab/settlement-browser.mjs
 node lab/resume-test.mjs
 node lab/study-browser.mjs
-# coach-test.mjs uses the QA alias and makes a paid request when explicitly run.
+# Optional paid smoke test on PokerLab-QA. Set GAME to a finished QA session to test both scopes.
+# PAID_COACH=1 GAME='YYYY-MM-DD_HHMMSS / 1' node lab/coach-test.mjs
 # Rebuild the generated preflop matrix only when needed
 node lab/build-ranges.mjs
 ```
