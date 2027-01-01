@@ -11,6 +11,7 @@
 import { OfflineTable, ACT, bestHand } from './engine.mjs';
 import { styles } from './master.mjs';
 import { decide, pickArchetype } from './bots.mjs';
+import { askSolver, warmSolver } from './solver-client.mjs';
 import { buildMessage, parseClientFrame, encode, packed, readFields, TYPE } from './proto.mjs';
 import { createAchievements } from '../achievements/index.mjs';
 import { t } from '../i18n.mjs';
@@ -64,6 +65,7 @@ export class FakeServer {
     this.cfg = Object.assign({ startMoney:3000, smallBlind:10, raiseEvery:8, maxPlayers:6, timeout:30, gameName:'Offline', raiseMode:1, endRaiseMode:1, endRaiseValue:0, manualBlinds:[], guiSpeed:5, delayHands:2 }, opts.config||{});
     this.meId = 1; this.gameId = 1;
     this.players = [{ id:1, name:(opts.me&&opts.me.name)||'You', isBot:false }];
+    this.askSolver = opts.askSolver || askSolver;
     this.botCfg = {}; this._used = new Set();
     this.started = false; this.stopped = false; this.rawGameInfo = null;
     this._humanTimer = null;
@@ -238,8 +240,9 @@ export class FakeServer {
     // selector applies at bot-fill time; fall back to the connect-time value.
     let skill = this.botSkill;
     try { if (typeof localStorage !== 'undefined') { const s = localStorage.getItem('pth_offline_skill'); if (s) skill = s; } } catch (e) {}
-    if(this.cfg.sitting) skill='master';
-    if (skill==='master') {
+    if(this.cfg.sitting) skill='pro';
+    const styled = skill==='master' || skill==='pro';
+    if (styled) {
       // Snapshot the table once, even if another tab changes its settings.
       if(!this.masterSeats){
         const ids=Object.keys(styles);
@@ -258,11 +261,11 @@ export class FakeServer {
         }
       }
     }
-    if (skill === 'mixed' || (skill!=='easy' && skill!=='normal' && skill!=='hard' && skill!=='expert' && skill!=='master')){
+    if (skill === 'mixed' || (skill!=='easy' && skill!=='normal' && skill!=='hard' && skill!=='expert' && !styled)){
       const r = this.rng();                          // varied table: ~30% easy, ~50% normal, ~20% hard
       skill = r < 0.30 ? 'easy' : (r < 0.80 ? 'normal' : 'hard');
     }
-    const style = skill==='master'?{arch:this.masterSeats[id-2],aggr:.65}:pickArchetype(this.rng,skill);
+    const style = styled?{arch:this.masterSeats[id-2],aggr:.65}:pickArchetype(this.rng,skill);
     // Pick a name that MATCHES the drawn archetype (entry[2]); fall back to any
     // free name, then to the whole pool if everything's taken.
     let entry;
@@ -270,7 +273,7 @@ export class FakeServer {
       const match = this.botPool.filter(b=>!this._used.has(b[0]) && b[2]===style.arch);
       const free  = this.botPool.filter(b=>!this._used.has(b[0]));
       const sameStyle=this.botPool.filter(b=>b[2]===style.arch);
-      const pool  = match.length ? match : skill==='master' && sameStyle.length ? sameStyle : (free.length ? free : this.botPool);
+      const pool  = match.length ? match : styled && sameStyle.length ? sameStyle : (free.length ? free : this.botPool);
       const picked = pool[Math.floor(this.rng()*pool.length)];
       // When the table is larger than the unique-name pool we fall back to the
       // whole pool, which can re-pick an already-used name. Suffix the seat id
@@ -298,12 +301,14 @@ export class FakeServer {
       // _barrelStreet sont l'état par-main, remis à zéro au handStart.
       const _barrelOn = (b.skill !== 'easy') && (b.arch !== 'station');
       this.botCfg[b.id] = { aggr:b.aggr, rng:this.rng, skill:b.skill, arch:b.arch, callMargin:b.callMargin, bluffMul:b.bluffMul, entryEq:b.entryEq, openMul:b.openMul, _barrelOn, _barrels:0, _barrelStreet:null, _hadDraw:false };
-      // Each master bot draws its simulations from a private stream.
+      // Each styled bot draws its simulations from a private stream.
       // Its decisions never consume the deck generator directly.
-      if(b.skill==='master')this.botCfg[b.id].rng=_mulberry32(Math.floor(this.rng()*4294967296));
+      if(b.skill==='master' || b.skill==='pro')this.botCfg[b.id].rng=_mulberry32(Math.floor(this.rng()*4294967296));
+      if(b.skill==='pro')this.botCfg[b.id].ask=this.askSolver;
       this._send('GamePlayerJoined',[[1,0,this.gameId],[2,0,b.id],[3,0,0]]);
       this._info(b.id);
     }
+    if(this.players.some(p=>p.skill==='pro')) warmSolver();
     this.pace(()=> this._send('StartEvent',[[1,0,this.gameId],[2,0,0],[3,0,0]]), 300);
   }
 
@@ -649,11 +654,20 @@ export class FakeServer {
           // unused this.rng() draw stays: it keeps the order of the draws (deck
           // + decide), hence every seeded game, unchanged.
           this.rng();
-          var d=decide(ev,this.botCfg[ev.playerId]);
-          if(d.why)globalThis.pokerLab?.note?.(ev.playerId, d.why);
-          var _think=(ev.gameState==='preflop' ? 10 : 7)*_g, _tb=this.table;
-          this._reactBotTurn(ev, d, _gap + _think);   // réaction calée sur le highlight différé
-          this.pace(()=>{ if(this.stopped||!this.table||this.table!==_tb) return; this.table.act(ev.playerId,d.action,d.amountTo); }, _gap + _think);
+          const d=decide(ev,this.botCfg[ev.playerId]);
+          const _think=(ev.gameState==='preflop' ? 10 : 7)*_g, wait=_gap + _think, _tb=this.table, hand=_tb.h;
+          const gone=()=>this.stopped||!this.table||this.table!==_tb||_tb.h!==hand;
+          const play=(d,ms)=>{
+            if(d.why)globalThis.pokerLab?.note?.(ev.playerId, d.why);
+            this._reactBotTurn(ev, d, ms);   // réaction calée sur le highlight différé
+            this.pace(()=>{ if(!gone()) this.table.act(ev.playerId,d.action,d.amountTo); }, ms);
+          };
+          if(!d.then) play(d, wait);
+          else {
+            // The solver works during the usual pause and may need longer.
+            const begun=Date.now();
+            d.then(x=>{ if(!gone()) play(x, Math.max(0, wait - (Date.now() - begun))); });
+          }
         } else {
           // Tour du joueur humain : armer un délai d'expiration (comme un vrai
           // serveur PokerTH), décompté APRÈS le temps mort. setTimeout direct →

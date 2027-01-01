@@ -12,6 +12,7 @@
  *      whether push/fold is used, and bluff frequency.
  */
 import { masterDecision } from './master.mjs';
+import { proDecision, proPlan } from './pro.mjs';
 import { expertDecision } from './expert.mjs';
 import { ACT } from './engine.mjs';
 import { evaluateCardCodes, cardCode } from '../../vendor/phe.mjs';
@@ -28,7 +29,7 @@ const PHE_MAP = (() => {
   return m;
 })();
 // Hand strength for 5-7 PokerTH indices — phe scale: SMALLER = better.
-function pheStrength(cards){
+export function pheStrength(cards){
   const codes = new Array(cards.length);
   for (let i = 0; i < cards.length; i++) codes[i] = PHE_MAP[cards[i]];
   return evaluateCardCodes(codes);
@@ -144,14 +145,21 @@ function hasStrongDraw(hole, board){
   return false;
 }
 
+// With bot.ask the solver runs elsewhere and the decision is a promise.
+function askPro(ctx, bot, rng){
+  const plan = proPlan(ctx, bot.arch, rng, pheStrength);
+  return plan.job ? bot.ask(plan.job).then(plan.finish, ()=>plan.fallback) : plan.fallback;
+}
+
 // ctx = the engine 'turn' event payload.
-// bot = { aggr:0..1, rng, skill:'easy'|'normal'|'hard'|'expert' }
+// bot = { aggr:0..1, rng, skill:'easy'|'normal'|'hard'|'expert'|'master'|'pro' }
 export function decide(ctx, bot){
   bot = bot || {};
   const rng = bot.rng || Math.random;
   const a   = bot.aggr!=null ? bot.aggr : 0.5;
   const sk  = skillOf(bot.skill);
   const mc  = mulberry32((Math.floor(rng()*4294967296) ^ 0x9e3779b9) >>> 0); // isolated rollout rng
+  if(bot.skill==='pro')return bot.ask?askPro(ctx,bot,mc):proDecision(ctx,bot.arch,mc,pheStrength);
   if(bot.skill==='master')return masterDecision(ctx,bot.arch,mc,pheStrength);
   if(bot.skill==='expert')return expertDecision(ctx,bot,mc,pheStrength);
   const L = ctx.legal, pot = L.pot, toCall = L.callAmt;

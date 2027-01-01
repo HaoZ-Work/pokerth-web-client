@@ -62,7 +62,8 @@ window.pokerLab = {
         started: new Date().toISOString(),
         bots,
         decisions: [],
-        policy: server.cfg.cash ? 'master-cash-v2' : levels.has('master') ? 'master-v1' : levels.has('expert') ? 'expert-v1' : 'classic',
+        policy: levels.has('pro') ? (server.cfg.cash ? 'solver-cash-v1' : 'solver-v1')
+          : server.cfg.cash ? 'master-cash-v2' : levels.has('master') ? 'master-v1' : levels.has('expert') ? 'expert-v1' : 'classic',
         startMoney: server.cfg.startMoney,
         raiseEvery: server.cfg.raiseEvery,
         raiseMode: server.cfg.raiseMode,

@@ -1,4 +1,5 @@
 import { styles } from '../modules/offline/master.mjs';
+import { levels } from './levels.mjs';
 
 const form = document.getElementById('cf-skill-row');
 const pills = document.getElementById('cf-skill-pills');
@@ -6,8 +7,10 @@ const players = document.getElementById('cf-players');
 const panel = document.createElement('section');
 panel.id = 'lab-roster';
 panel.innerHTML =
-  '<label for="lab-lineup">大师档对手</label><select id="lab-lineup" aria-label="对手组合"></select><p></p><div id="lab-seats"></div>';
-form.appendChild(panel);
+  '<label for="lab-lineup">对手风格</label><select id="lab-lineup" aria-label="对手组合"></select><p></p><div id="lab-seats"></div>';
+const about = document.createElement('p');
+about.id = 'lab-level';
+form.append(about, panel);
 const select = panel.querySelector('select');
 const seats = panel.querySelector('#lab-seats');
 const ids = Object.keys(styles);
@@ -24,7 +27,9 @@ try {
 } catch {}
 function draw() {
   const n = Math.min(9, Math.max(1, Number(players.value) - 1));
-  panel.hidden = !pills.querySelector('[data-skill=master].active');
+  const level = pills.querySelector('.active')?.dataset.skill;
+  about.textContent = levels[level]?.desc ?? '';
+  panel.hidden = !['pro', 'master'].includes(level);
   for (const button of pills.querySelectorAll('button'))
     button.setAttribute('aria-pressed', String(button.classList.contains('active')));
   const id = select.value;

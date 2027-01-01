@@ -6,7 +6,7 @@ import pg from 'pg';
 import os from 'node:os';
 import assert from 'node:assert/strict';
 const url = process.env.AUDIT_DEV_ORIGIN || 'http://127.0.0.1:8787';
-const level = process.argv[2] || 'expert';
+const level = process.argv[2] || 'pro';
 const n = 6;
 const db = new pg.Client({
   host: os.homedir() + '/.local/share/poker-lab',
@@ -40,7 +40,7 @@ try {
   await p.locator('#cf-blind').fill('50');
   await p.locator('#cf-raise-every').fill('2');
   await p.locator('[data-skill="' + level + '"]').click();
-  if (level === 'master') {
+  if (level !== 'expert') {
     await p.locator('#lab-lineup').selectOption('mix');
     assert(await p.locator('#lab-roster').isVisible());
   }
@@ -193,9 +193,9 @@ try {
     assert.equal(row.players, x.n);
     assert.equal(meta.bots.length, n - 1);
     assert(meta.bots.every((b) => b.skill === level));
-    if (level === 'master') {
+    if (level !== 'expert') {
       assert.equal(new Set(meta.bots.map((b) => b.arch)).size, 5);
-      assert.equal(meta.policy, 'master-v1');
+      assert.equal(meta.policy, level === 'pro' ? 'solver-v1' : 'master-v1');
       assert.deepEqual(
         meta.decisions.map((d) => d.seat),
         moves.filter((a) => a.seat !== 1).map((a) => a.seat),
@@ -255,8 +255,8 @@ try {
   await p.locator('.entry').first().click();
   await p.locator('#record h3').first().waitFor();
   assert.match(await p.locator('#record').innerText(), new RegExp('最终第 ' + last.place + ' 名'));
-  if (level === 'master') {
-    assert.match(await p.locator('#record').innerText(), /大师/);
+  if (level !== 'expert') {
+    assert.match(await p.locator('#record').innerText(), level === 'pro' ? /主力训练/ : /规则版/);
     assert(await p.locator('#record .finding').isVisible());
     assert(await p.locator('#causes').isVisible());
   }

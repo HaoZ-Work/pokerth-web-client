@@ -24,9 +24,16 @@ try {
   };
   await create();
   assert.equal(await p.locator('#lab-lineup').inputValue(), 'mix');
+  assert.equal(await p.locator('#cf-skill-pills .active').getAttribute('data-skill'), 'pro');
+  assert.match(await p.locator('#lab-level').innerText(), /求解器计算/);
+  assert.match(await p.locator('[data-skill="pro"]').innerText(), /主力训练\s+推荐/);
   await p.click('[data-skill="expert"]');
+  assert.match(await p.locator('#lab-level').innerText(), /暂时不用来训练/);
   assert(!(await p.isVisible('#lab-roster')));
   await p.click('[data-skill="master"]');
+  assert.match(await p.locator('#lab-level').innerText(), /没有求解器/);
+  assert(await p.isVisible('#lab-roster'));
+  await p.click('[data-skill="pro"]');
   await p.selectOption('#lab-lineup', 'custom');
   await p.locator('#lab-seats select').first().waitFor();
   assert.equal(await p.locator('#lab-seats select').count(), 5);
@@ -55,7 +62,7 @@ try {
   await p.waitForFunction(() => !!window.lineup);
   assert.deepEqual(await p.evaluate(() => window.lineup), target);
   assert.deepEqual(errors, []);
-  console.log('PASS: master default, difficulty switch, per-seat configuration, reload, seated styles');
+  console.log('PASS: solver level default, old levels marked, difficulty switch, per-seat configuration, reload, seated styles');
 } finally {
   await browser.close();
 }

@@ -99,13 +99,18 @@ body #s-connect {
   padding: 11px 1px;
   min-width: 0;
 }
-#cf-skill-row:has([data-skill='expert'].active)::after {
-  content: '专家 · 根据位置、有效筹码和公开下注估计对手牌力。全桌使用本地算法。';
-  display: block;
+#lab-level {
   font-size: 13px;
   line-height: 1.55;
+  margin: 0;
   padding: 0 2px 12px;
   color: var(--text);
+}
+#cf-skill-pills .cf-preset small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.3;
 }
 
 .archive-status {
@@ -180,7 +185,7 @@ body #s-connect {
 }
 
 #cf-skill-pills {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .adv-row:has(#adv-winnerpopup),
 .adv-row:has(#adv-pausehands),

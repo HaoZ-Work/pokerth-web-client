@@ -212,7 +212,7 @@ export function restoreTable(server, s) {
   h.needsToAct = new Set(h.needsToAct);
   h.noReraise = new Set(h.noReraise);
   server._meBusted = byId(server.meId).stack === 0 && !byId(server.meId).in;
-  server.masterSeats = s.roster.some((b) => b.skill === 'master')
+  server.masterSeats = s.roster.some((b) => ['pro', 'master'].includes(b.skill))
     ? s.roster.slice(1).map((b) => b.arch)
     : null;
   before = s.before;

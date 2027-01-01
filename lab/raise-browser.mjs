@@ -11,7 +11,7 @@ try {
   await p.fill('#nick', 'PokerLab-QA');
   await p.click('button[onclick="App.connect()"]');
   await p.fill('#cf-players', '2');
-  await p.click('[data-skill="master"]');
+  await p.click('[data-skill="pro"]');
   await p.click('.cf-create-btn');
   let checked = false;
   for (let i = 0; i < 12 && !checked; i++) {

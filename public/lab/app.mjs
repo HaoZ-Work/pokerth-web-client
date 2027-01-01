@@ -7,6 +7,7 @@ displaySaves();
 window.addEventListener('pageshow', displaySaves);
 import { styles } from '../modules/offline/master.mjs';
 import { allInShare, attribution, cause, moves, reasons } from './analysis.mjs';
+import { levels } from './levels.mjs';
 import { upload, drain } from './sync.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -41,8 +42,9 @@ const names = {
   easy: '简单',
   normal: '普通',
   hard: '困难',
-  master: '大师',
-  expert: '专家',
+  pro: levels.pro.name,
+  master: levels.master.name + '（原大师）',
+  expert: levels.expert.name + '（原专家）',
   mixed: '混合',
   tag: '紧凶',
   lag: '松凶',
@@ -530,7 +532,7 @@ async function inspect(id) {
                     '</small>'
                   : '') +
                 '</span><span>' +
-                esc((b.skill === 'master' ? styles[b.arch]?.title : names[b.arch]) || '—') +
+                esc((['pro', 'master'].includes(b.skill) ? styles[b.arch]?.title : names[b.arch]) || '—') +
                 ' · ' +
                 esc(names[b.skill] || '—') +
                 '</span></div>',

@@ -161,7 +161,7 @@ try {
   assert.deepEqual(await page.evaluate(() => {
     const { server } = window.pokerLab.cashContext();
     return [server.cfg.startMoney, server.cfg.smallBlind, server.cfg.raiseEvery, server.players.length,
-      server.players.slice(1).every((p) => p.skill === 'master')];
+      server.players.slice(1).every((p) => p.skill === 'pro')];
   }), [3000, 10, 8, 6, true]);
   await shot('sng');
   await page.close();

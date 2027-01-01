@@ -175,13 +175,9 @@ function postflop(ctx, rivals, rng, rank) {
   return sum / samples;
 }
 
-export function masterDecision(ctx, arch, rng, rank) {
-  const s = styles[arch];
-  const { legal: L, stack, numPlayers: n, posFromButton: pos, hole, board } = ctx;
-  const { callAmt: call, bb, pot } = L;
-  const paid = L.maxRaiseTo - stack,
-    price = paid + call;
-  const opp = ctx.opponents.map((p) => {
+// Opponents with their public habits, shrunk toward a prior in short samples.
+export function observed(ctx) {
+  return ctx.opponents.map((p) => {
     const t = ctx.publicStats[p.id];
     return {
       ...p,
@@ -193,6 +189,14 @@ export function masterDecision(ctx, arch, rng, rank) {
       rethree: ((t.threes ?? 0) + 1.5) / ((t.spots ?? 0) + 15),
     };
   });
+}
+export function masterDecision(ctx, arch, rng, rank) {
+  const s = styles[arch];
+  const { legal: L, stack, numPlayers: n, posFromButton: pos, hole, board } = ctx;
+  const { callAmt: call, bb, pot } = L;
+  const paid = L.maxRaiseTo - stack,
+    price = paid + call;
+  const opp = observed(ctx);
   // Cash ranges follow the preflop action. A re-raiser is not any opener.
   if (ctx.cash) for (const p of opp) p.width = rangeWidth(p, ctx.publicLine, n);
   const effective = Math.min(L.maxRaiseTo, Math.max(...opp.map((p) => p.stack + p.street)));

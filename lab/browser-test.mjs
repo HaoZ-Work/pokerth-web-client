@@ -22,7 +22,7 @@ try {
   await p.locator('button[onclick="App.connect()"]').click();
   await p.locator('[data-preset="rapide"]').first().click();
   await p.locator('#cf-players').fill('2');
-  await p.locator('[data-skill="master"]').first().click();
+  await p.locator('[data-skill="pro"]').first().click();
   await p.route('**/api/hands', (route) => route.abort());
   await p.locator('.cf-create-btn').click();
   await p.locator('#g-actions .btn-fold').first().waitFor({ timeout: 20000 });

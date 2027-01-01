@@ -88,6 +88,45 @@ export function rangeWidth(p, line, n) {
   return raises > 1 ? 0.14 : raises ? (p.pos === 2 ? 0.55 : 0.25) : clamp(p.vpip, 0.35, 0.9);
 }
 
+const soft = (x, width) => 1 / (1 + (x / width) ** 7);
+// How likely a player holds each starting hand after the preflop betting.
+// `style` is only known for the player who asks. Others are judged by habits.
+export function preflopWeights(p, ctx, style) {
+  const n = ctx.numPlayers, line = ctx.publicLine.filter((a) => !a.cards);
+  const raises = line.filter((a) => a.kind === 'bet');
+  const mine = line.filter((a) => a.id === p.id);
+  const levels = raises.flatMap((a, i) => (a.id === p.id ? [i] : []));
+  const called = mine.at(-1)?.kind === 'call';
+  const busy = style ? style.open * 1.08 : clamp(p.pfr / 0.2, 0.6, 2.2);
+  const loose = style ? 0.62 + 0.4 * style.defend : clamp(p.vpip / 0.27, 0.7, 2.4);
+  const width = clamp(seatWidth(p.pos, n) * busy, 0.05, 0.95);
+  const bigBlind = p.pos === (n === 2 ? 1 : 2);
+  const order = bigBlind || (p.pos === 1 && n > 2) ? 'blind' : 'seat';
+  const opener = raises.length && raises[0].pos != null ? seatWidth(raises[0].pos, n) : 0.3;
+  const share = style ? threeShare(style, opener) : clamp(p.rethree * (opener / 0.3), 0.03, 0.45);
+  let f;
+  if (!raises.length) {
+    f = mine.some((a) => a.kind === 'call') ? (c) => soft(c.rank.blind, clamp(0.5 * loose, 0.3, 0.9)) * (c.rank.open < 0.06 ? 0.3 : 1)
+      : (c) => (c.rank.open < 0.15 ? 0.3 : 1);
+  } else if (!levels.length) {
+    const keep = raises.length > 1 ? 0.1 * loose
+      : bigBlind ? clamp((0.3 + 0.68 * opener) * loose, 0.15, 0.92) : clamp((0.42 * opener + 0.05) * loose, 0.07, 0.85);
+    f = (c) => soft(c.rank[order], keep) * (c.rank[order] < 0.6 * share ? 0.22 : 1);
+  } else if (levels.at(-1) === 0) {
+    f = (c) => soft(c.rank.open, width);
+    if (called) f = (c) => soft(c.rank.open, width) * soft(c.rank.three, 0.52 * width) * (c.rank.three < 0.07 * width ? 0.35 : 1);
+  } else if (levels.at(-1) === 1) {
+    const three = threeRange(clamp(share, 0.03, 0.45), order);
+    f = (c) => three(c) + 0.02 * soft(c.rank[order], 0.4);
+    if (called) f = (c) => (three(c) + 0.01) * soft(c.rank.four, 0.55 * share) * (c.pair && c.hi >= 11 ? 0.4 : 1);
+  } else f = (c) => soft(c.rank.four, 0.035) + (c.wheel ? 0.3 : 0);
+  const table = new Map(classes.map((c) => [c.hi * 26 + c.lo * 2 + +c.suited, f(c) + 0.0015]));
+  return (a, b) => {
+    const x = a % 13, y = b % 13;
+    return table.get(Math.max(x, y) * 26 + Math.min(x, y) * 2 + +(x !== y && ((a / 13) | 0) === ((b / 13) | 0)));
+  };
+}
+
 export function cashPreflop(ctx, t) {
   const { s, arch, rng, opp, trend, effective, canRaise, price, paid } = t;
   const { callAmt: call, bb, pot } = ctx.legal;

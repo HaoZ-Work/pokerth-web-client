@@ -20,6 +20,7 @@ export const reasons = {
   draw: '听牌半诈唬',
   bluff: '争取弃牌',
   control: '控制底池',
+  solver: '求解器的平衡打法',
 };
 export function allInShare(hand, actions) {
   const final = actions.filter((a) => moves.has(a.action)).at(-1)?.beRo;
