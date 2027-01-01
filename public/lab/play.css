@@ -81,6 +81,15 @@ body #s-connect {
   content: '···';
 }
 
+/* The manual blind editor has no icon to replace its label on phones. */
+#cf-mb-editor .cf-reset-lbl {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+}
 #cf-skill-pills {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

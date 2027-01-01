@@ -98,3 +98,63 @@ assert.equal(ledger.find((r) => r.hero).refund, 50);
 assert.equal(ledger.find((r) => r.hero).winner, false);
 assert.equal(ledger.find((r) => !r.hero).net, 50);
 assert.deepEqual(shared.historyRows(sideHand, sideActions, -49), []);
+
+// A zero-loss fold must never split the two players who reached showdown.
+const showdownBoard = [4, 37, 34, 12, 38];
+const seats = {
+  1: { money: 4000, inHand: true, net: 1000, card1: 35, card2: 36 },
+  2: { money: 7000, inHand: true, net: 0, folded: true, card1: 11, card2: 9 },
+  3: { money: 2600, inHand: true, net: -400, card1: 25, card2: 39 },
+  4: { money: 2400, inHand: true, net: -600, card1: 50, card2: 24 },
+};
+const order = (rows) => rows.map((r) => r.pid);
+const results = standings(seats, [{ pid: 1, won: 2000 }], 2, showdownBoard);
+assert.deepEqual(order(results), [1, 4, 3, 2]);
+assert.equal(results[0].rank, 2);
+assert.equal(results.at(-1).rank, 1);
+const unseenFold = standings(seats, [{ pid: 1, won: 2000 }], 3, showdownBoard);
+assert.deepEqual(order(unseenFold), [1, 4, 3, 2]);
+assert.equal(unseenFold.at(-1).hole, null);
+const split = standings(
+  {
+    1: { money: 200, net: 0, inHand: true, folded: true },
+    2: { money: 300, net: 0, inHand: true },
+    3: { money: 300, net: 0, inHand: true },
+  },
+  [
+    { pid: 2, won: 100 },
+    { pid: 3, won: 100 },
+  ],
+  1,
+);
+assert.deepEqual(order(split), [2, 3, 1]);
+assert(!split.some((p) => p.winner));
+
+const historic = {
+  ...h,
+  board: showdownBoard,
+  Seat_1_Card_1: 35,
+  Seat_1_Card_2: 36,
+  Seat_3_Cash: 400,
+  Seat_3_Card_1: 25,
+  Seat_3_Card_2: 39,
+};
+const line = [
+  act(2, 'folds', null),
+  act(1, 'bets', 100),
+  act(3, 'calls', 100),
+  act(1, 'shows', null, 4),
+  act(3, 'shows', null, 4),
+  act(1, 'wins', 200, 4),
+];
+const replay = shared.historyRows(historic, line, 100);
+assert.deepEqual(order(replay), [1, 3, 2]);
+assert.deepEqual(replay[1].hole, [25, 39]);
+assert.equal(replay[2].hole, null);
+const mucked = shared.historyRows(
+  historic,
+  line.filter((a) => a.action !== 'shows'),
+  100,
+);
+assert.equal(mucked[1].hole, null);
+console.log('PASS: showdown first, independent chip ranks, ties, hidden hands and historic order');

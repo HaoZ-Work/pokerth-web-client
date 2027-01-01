@@ -65,6 +65,40 @@ try {
   assert.equal(await p.evaluate(() => window.advanced), 0);
   await p.click('.winner-dismiss');
   assert.equal(await p.evaluate(() => window.advanced), 1);
+  // The hero wins while the last seat loses more than every folded player.
+  await p.evaluate(async () => {
+    const { settlement } = await import('/lab/settlement.mjs');
+    const overlay = document.querySelector('#g-winner-overlay');
+    const snap = Object.fromEntries(
+      Array.from({ length: 8 }, (_, j) => [j + 1, { money: 3000, net: 0, folded: true, inHand: true }]),
+    );
+    snap[1] = { money: 4100, net: 1100, inHand: true };
+    snap[2] = { money: 2900, net: -100, inHand: true, folded: true, card1: 2, card2: 3 };
+    snap[8] = { money: 2000, net: -1000, inHand: true, card1: 51, card2: 39 };
+    const state = {
+      handNum: 25,
+      myId: 1,
+      smallBlind: 80,
+      myCards: [35, 36],
+      commCards: [4, 37, 34, 12, 38],
+      _handResultSnapshot: snap,
+    };
+    settlement(overlay, state, [{ pid: 1, won: 2100 }], () => window.advanced++);
+  });
+  const people = p.locator('.st-person');
+  assert.equal(await people.nth(0).getAttribute('data-seat'), '1');
+  assert.equal(await people.nth(1).getAttribute('data-seat'), '8');
+  assert.match(await people.nth(1).innerText(), /A A A K 10/);
+  assert.match(await people.nth(1).innerText(), /−1,000/);
+  assert.equal(await people.nth(1).locator('.pk').count(), 2);
+  assert.equal(await p.locator('.st-person[data-seat="2"] .pk').count(), 0);
+  assert(
+    await people
+      .nth(1)
+      .evaluate((row) => row.getBoundingClientRect().bottom <= row.parentNode.getBoundingClientRect().bottom),
+  );
+  if (process.env.LAB_SHOTS) await p.screenshot({ path: process.env.LAB_SHOTS + 'heads-up.png' });
+  console.log('PASS: both sides of the heads-up showdown above the folds');
 } finally {
   await browser.close();
 }

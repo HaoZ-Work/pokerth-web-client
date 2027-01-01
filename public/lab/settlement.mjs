@@ -1,14 +1,33 @@
 import { bestHand } from '../modules/offline/engine.mjs';
 import { study } from './study.mjs';
+function compareHands(a, b) {
+  if (!a || !b) return Number(!!b) - Number(!!a);
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return b[i] - a[i];
+  }
+  return 0;
+}
+
 // The pot includes returned bets. A player's result is always the stack delta.
-export function standings(snap, paid, hero) {
+export function standings(snap, paid, hero, board = [], heroCards) {
   const rows = Object.entries(snap)
     .filter(([, s]) => s.inHand)
     .map(([id, s]) => {
       const pid = Number(id),
         payout = paid.find((p) => p.pid === pid)?.won || 0;
+      const folded = !!s.folded;
+      const cards = pid === hero && heroCards ? heroCards : [s.card1, s.card2];
+      const hole =
+        (!folded || pid === hero) &&
+        cards.length === 2 &&
+        cards.every((c) => Number.isInteger(c) && c >= 0 && c < 52)
+          ? cards
+          : null;
       return {
         pid,
+        folded,
+        hole,
+        score: !folded && hole && board.length === 5 ? bestHand([...hole, ...board]) : null,
         net: s.net,
         stack: s.money,
         start: s.money - s.net,
@@ -25,9 +44,13 @@ export function standings(snap, paid, hero) {
     const matched = Math.max(0, ...rows.filter((q) => q !== p).map((q) => q.invested));
     p.refund = Math.min(p.payout, Math.max(0, p.invested - matched));
   }
+  // Keep the showdown together even when a folded player lost fewer chips.
+  // Chip standings remain independent of the order in this hand.
   return rows.sort(
     (a, b) =>
+      Number(a.folded) - Number(b.folded) ||
       Number(b.winner) - Number(a.winner) ||
+      compareHands(a.score, b.score) ||
       Number(b.hero) - Number(a.hero) ||
       b.net - a.net ||
       a.rank - b.rank,
@@ -67,10 +90,10 @@ function text(parent, tag, cls, label) {
 export function settlement(ov, S, paid, next) {
   clearTimeout(window._winnerTimer);
   const snap = S._handResultSnapshot;
-  const rows = standings(snap, paid, S.myId);
+  const board = S.commCards.filter(Number.isInteger);
+  const rows = standings(snap, paid, S.myId, board, S.myCards);
   const me = rows.find((p) => p.hero);
   const winners = rows.filter((p) => p.winner);
-  const board = S.commCards.filter(Number.isInteger);
   const total = rows.reduce((s, p) => s + p.payout, 0);
   ov.replaceChildren();
   const panel = text(ov, 'section', 'settle', '');
@@ -106,9 +129,8 @@ export function settlement(ov, S, paid, next) {
   }
   const lines = text(panel, 'div', 'st-lines', '');
   for (const r of rows) {
-    const s = snap[r.pid];
-    const hole = r.hero ? S.myCards : [s.card1, s.card2];
-    const visible = hole.every(Number.isInteger);
+    const { hole } = r;
+    const visible = !!hole;
     const evaluated = visible && board.length >= 3 ? window.evaluateBestHand(hole, board) : null;
     let hand = evaluated?.label || '';
     if (hand) hand = hand.replace(/^[^0-9a-zA-Z\u4e00-\u9fff]+/u, '');
@@ -123,12 +145,11 @@ export function settlement(ov, S, paid, next) {
       '',
       (r.stack ? '筹码第 ' + r.rank + ' 名' : '出局 · 第 ' + r.rank + ' 名') + ' · ' + fmt(r.stack),
     );
-    if (evaluated && (r.hero || r.winner)) text(name, 'small', 'st-five', fiveRanks(evaluated));
+    if (evaluated) text(name, 'small', 'st-five', fiveRanks(evaluated));
     const middle = text(row, 'div', 'st-cards', '');
     if (visible) middle.innerHTML = hole.map((c) => window.cardHtml(c, 'xsm', false)).join('');
-    text(middle, 'small', '', (s.folded ? '弃牌 · ' : '') + hand);
-    if (evaluated && (r.hero || r.winner))
-      text(middle, 'span', 'st-hand-rank', '牌型 ' + (10 - evaluated.r) + '/10');
+    text(middle, 'small', '', (r.folded ? '弃牌 · ' : '') + hand);
+    if (evaluated) text(middle, 'span', 'st-hand-rank', '牌型 ' + (10 - evaluated.r) + '/10');
     const net = text(row, 'div', 'st-net ' + color(r.net), '');
     text(net, 'b', '', signed(r.net));
     text(
@@ -143,7 +164,7 @@ export function settlement(ov, S, paid, next) {
             ? '分回 ' + fmt(r.payout)
             : '净变化',
     );
-    if (r.winner || r.hero || r.payout > 0)
+    if (!r.folded || r.hero || r.payout > 0)
       text(
         row,
         'div',
@@ -175,9 +196,18 @@ export function historyRows(hand, actions, net) {
       .filter((a) => a.seat === id && ['wins', 'wins (side pot)'].includes(a.action))
       .reduce((n, a) => n + (a.amount || 0), 0);
     awards.push({ pid: id, won });
-    snap[id] = { inHand: true, net: won - paid[id], money: start + won - paid[id] };
+    const folded = actions.some((a) => a.seat === id && a.action === 'folds');
+    const shown = id === 1 || actions.some((a) => a.seat === id && ['shows', 'has'].includes(a.action));
+    snap[id] = {
+      inHand: true,
+      folded,
+      net: won - paid[id],
+      money: start + won - paid[id],
+      card1: shown ? hand['Seat_' + id + '_Card_1'] : null,
+      card2: shown ? hand['Seat_' + id + '_Card_2'] : null,
+    };
   }
-  const rows = standings(snap, awards, 1);
+  const rows = standings(snap, awards, 1, hand.board.filter(Number.isInteger));
   if (snap[1]?.net !== net || rows.reduce((n, r) => n + r.net, 0) !== 0) return [];
   return rows;
 }

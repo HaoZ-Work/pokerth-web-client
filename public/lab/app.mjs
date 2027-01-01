@@ -390,18 +390,15 @@ async function inspect(id) {
     const ledger = historyRows(hand, actions, r.net);
     if (ledger.length) {
       lines.push('<h3>结算明细 · 分回减投入</h3>');
-      for (const row of ledger.filter((p) => p.hero || p.payout > 0)) {
+      for (const row of ledger.filter((p) => !p.folded || p.hero || p.payout > 0)) {
         const who = players.find((p) => p.seat === row.pid)?.player;
-        const show = rankText(
-          [hand['Seat_' + row.pid + '_Card_1'], hand['Seat_' + row.pid + '_Card_2']],
-          hand.board,
-        );
+        const show = row.hole ? rankText(row.hole, hand.board) : '';
         const returned = row.refund > 0 ? ' · 其中退回未跟注 ' + row.refund : '';
         lines.push(
           '<div class="ledger"><strong>' +
             esc(who) +
             (row.hero ? '（你）' : '') +
-            ' · 第 ' +
+            ' · 筹码第 ' +
             row.rank +
             ' 名</strong><b class="' +
             tone(row.net) +
@@ -413,7 +410,9 @@ async function inspect(id) {
             (row.net > 0 ? '+' : '') +
             row.net +
             '</b><small>' +
-            esc(show || '未比牌') +
+            (row.hole ? row.hole.map(card).join('') + ' ' : '') +
+            (row.folded ? '弃牌 · ' : '') +
+            esc(show || (row.hole ? '未成五张' : '未亮牌')) +
             returned +
             '</small></div>',
         );

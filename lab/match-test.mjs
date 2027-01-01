@@ -87,6 +87,16 @@ try {
     const dismiss = p.locator('.winner-dismiss:visible');
     if (await dismiss.count()) {
       await p.waitForTimeout(380);
+      const order = await p.evaluate(() => {
+        const snap = window.PthState._handResultSnapshot;
+        return [...document.querySelectorAll('.st-person')].map((el) => {
+          const seat = Number(el.dataset.seat);
+          const { folded, net } = snap[seat];
+          return folded ? 2 : net > 0 ? 0 : 1;
+        });
+      });
+      assert(order.length > 1);
+      assert.deepEqual(order, [...order].sort(), 'winners, remaining contenders, then folds');
       await shot('settled');
       confirmations++;
       await dismiss
@@ -254,6 +264,7 @@ try {
   assert.deepEqual(errors, []);
   console.log('PASS', { sid, level, place: last.place, hands: rows.length, allMoves, decisions });
 } catch (e) {
+  if (errors.length) console.log('Page errors', errors);
   await shot('failure');
   throw e;
 } finally {
