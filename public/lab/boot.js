@@ -1,7 +1,7 @@
 window.pokerLabPlay = new URLSearchParams(location.search);
 try {
   // The solver level replaced the old default once. Later choices are kept.
-  if (!localStorage.getItem('lab.level.v2') || !['pro', 'master', 'expert'].includes(localStorage.getItem('pth_offline_skill'))) {
+  if (!localStorage.getItem('lab.level.v2') || !['pro', 'master'].includes(localStorage.getItem('pth_offline_skill'))) {
     localStorage.setItem('pth_offline_skill', 'pro');
     localStorage.setItem('lab.level.v2', '1');
   }

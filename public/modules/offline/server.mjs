@@ -17,6 +17,7 @@ import { createAchievements } from '../achievements/index.mjs';
 import { t } from '../i18n.mjs';
 import { botFaceUrl, botFaceKind } from './bot-faces.mjs';
 import { rivalUnlock } from './rivals.mjs';
+import { cashSeat } from './cash-seats.mjs';
 
 const GS  = { preflop:0, flop:1, turn:2, river:3 };
 const NPA = { fold:1, check:2, call:3, bet:4, raise:5, allin:6 };
@@ -344,8 +345,13 @@ export class FakeServer {
     this._eggAces = false; this._eggAcesUsed = false;
     this.seatIds = this.players.map(p=>p.id);
     this._send('GameStartInitial',[[1,0,this.gameId],[2,0,this.seatIds[0]],[3,2,packed(this.seatIds)]]);
-    const ps = this.players.map(p=>({ id:p.id, name:p.name, isBot:p.isBot,
-      stack:this.cfg.cash && p.isBot ? 300*this.cfg.smallBlind : this.cfg.startMoney }));
+    // Tournaments start level. At a cash table everybody brings a different amount.
+    const ps = this.players.map(p=>{
+      const seat = { id:p.id, name:p.name, isBot:p.isBot, stack:this.cfg.startMoney };
+      if(!this.cfg.cash || !p.isBot) return seat;
+      const own = cashSeat(p.arch, this.rng);
+      return { ...seat, ...own, stack:Math.round(own.stack*2*this.cfg.smallBlind) };
+    });
     this.table = new OfflineTable({ players:ps, smallBlind:this.cfg.smallBlind, raiseEvery:this.cfg.raiseEvery,
       raiseMode:this.cfg.raiseMode, endRaiseMode:this.cfg.endRaiseMode, endRaiseValue:this.cfg.endRaiseValue,
       manualBlinds:this.cfg.manualBlinds, cash:this.cfg.cash,

@@ -162,6 +162,7 @@ function plan(resetStop = false) {
   const amount = cash ? Number(f.buy_in.value) * blind * 2 : 3000;
   $('bank-buy').hidden = $('bank-stop').hidden = !cash;
   $('bank-entry').hidden = cash;
+  $('bank-others').hidden = !cash;
   f.small_blind.disabled = f.stop_loss.disabled = !cash;
   if (!cash) f.small_blind.value = '10';
   $('bank-buy-text').textContent = fmt(amount) + ' 筹码 · ' + f.buy_in.value + ' 大盲';

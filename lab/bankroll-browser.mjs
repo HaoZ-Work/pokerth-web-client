@@ -1,5 +1,7 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import os from 'node:os';
+import pg from 'pg';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -46,10 +48,22 @@ async function archiveCount(id, count) {
 }
 
 try {
-  const before = await ledger();
+  let before = await ledger();
   if (before.sitting) {
     // A previous interrupted QA run has no save in this new browser context.
     assert.equal((await post('/sittings/' + before.sitting.id + '/close', { hands: 0, forced: true })).status(), 200);
+  }
+  // Every run spends about 3,500. Replace the QA account before it runs dry.
+  before = await ledger();
+  if (before.account && before.equity < 4000) {
+    const db = new pg.Client({ host: os.homedir() + '/.local/share/poker-lab', port: 55486, user: 'pokerlab',
+      database: 'poker_lab_test' });
+    await db.connect();
+    await db.query('UPDATE bankroll SET closed_at=now(),review=$2 WHERE hero=$1 AND closed_at IS NULL',
+      [hero, '自动验收账户的筹码快用完了，封存后重新开户。']);
+    await db.end();
+    before = await ledger();
+    assert.equal(before.account, null);
   }
   await tab();
   await page.goto(account);
@@ -70,7 +84,9 @@ try {
   const first = await game();
   assert.equal(first.num, 1);
   assert.equal(first.stack, 495);
-  assert.deepEqual(first.stacks, [500, 1500]);
+  // The opponent brings its own amount, 20 to 330 big blinds of 10.
+  assert.equal(first.stacks[0], 500);
+  assert(first.stacks[1] >= 200 && first.stacks[1] <= 3300, String(first.stacks));
   const duplicate = await context.newPage();
   await duplicate.goto(page.url());
   await duplicate.getByText('这桌已在另一个标签页打开。').waitFor();
@@ -99,6 +115,9 @@ try {
   // Arrange only the next virtual deal. The bot has AA and the hero has 82o.
   await page.evaluate(() => {
     const { server } = window.pokerLab.cashContext();
+    // Make sure the bot can take the whole stack.
+    const bot = server.table.players[1];
+    bot.stack = Math.max(bot.stack, 1500);
     const prefix = [12, 25, 6, 13, 27, 44, 9, 19, 36];
     const wanted = [...Array.from({ length: 52 }, (_, i) => i).filter((i) => !prefix.includes(i)),
       ...prefix.slice().reverse()];

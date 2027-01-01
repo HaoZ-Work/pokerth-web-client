@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { ACT, OfflineTable } from '../public/modules/offline/engine.mjs';
 import { decide } from '../public/modules/offline/bots.mjs';
+import { cashSeat } from '../public/modules/offline/cash-seats.mjs';
 import { context } from './eval/bench.mjs';
 
 let state = 38571;
@@ -11,7 +12,12 @@ const rng = () => {
   return (state >>> 0) / 4294967296;
 };
 const players = Array.from({ length: 6 }, (_, id) => ({ id: id + 1, stack: 3000, isBot: id !== 0 }));
-let initial = 18000, topUps = 0, rebought = 0, busts = 0;
+// Seat 2 rebuys like old saves (to 150 BB), the others have their own habits.
+Object.assign(players[2], { buyIn: 60, reload: 18, stack: 700 });
+Object.assign(players[3], { buyIn: 100, reload: 100, stack: 4100 });
+Object.assign(players[4], { buyIn: 150, reload: 45 });
+const refill = (p) => (p.stack < (p.reload ?? 150) * 20 ? (p.buyIn ?? 150) * 20 : p.stack);
+let initial = players.reduce((n, p) => n + p.stack, 0), topUps = 0, rebought = 0, busts = 0;
 const queue = [];
 const table = new OfflineTable({ cash: true, smallBlind: 10, raiseEvery: 1, raiseMode: 2, manualBlinds: [100],
   now: () => table.handNum * 120000, players, rng, onEvent: (e) => queue.push(e) });
@@ -25,7 +31,7 @@ for (let i = 0; i < 20000; i++) {
     assert(table.rebuy(1000));
     rebought += 1000;
   }
-  const starting = new Map(players.map((p) => [p.id, p.isBot ? Math.max(p.stack, 3000) : p.stack]));
+  const starting = new Map(players.map((p) => [p.id, p.isBot ? refill(p) : p.stack]));
   topUps += players.reduce((sum, p) => sum + starting.get(p.id) - p.stack, 0);
   table.nextHand();
   assert.equal(table.handNum, i + 1);
@@ -45,6 +51,14 @@ for (let i = 0; i < 20000; i++) {
   assert.equal(queue.at(-1).type, 'handComplete');
   assert(players.every((p) => p.in && p.stack >= 0));
   assert.equal(players.reduce((n, p) => n + p.stack, 0), initial + topUps + rebought);
+}
+// What opponents bring varies by player, within the limits of a real table.
+for (const [arch, low, high] of [['rock', 95, 150], ['station', 45, 105]]) {
+  const seats = Array.from({ length: 4000 }, () => cashSeat(arch, rng));
+  const mean = seats.reduce((n, s) => n + s.stack, 0) / seats.length;
+  assert(mean > low && mean < high, arch + ' ' + mean);
+  assert(seats.every((s) => s.stack >= s.reload && s.stack <= 330 && s.buyIn >= 50 && s.buyIn <= 150));
+  assert(new Set(seats.map((s) => s.stack)).size > 100);
 }
 assert(topUps > 0 && rebought > 0 && busts > 0);
 for (const hole of ['9d9h', 'AdJh']) {

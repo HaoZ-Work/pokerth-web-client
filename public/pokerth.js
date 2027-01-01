@@ -9138,7 +9138,7 @@ const App = (() => {
     // friendly starting point (kid-friendly: Relaxed / Normal / Fast).
     // Difficulty pills (Training mode): persist the choice and highlight it.
     setBotSkill(v, btn) {
-      if(!['pro','master','expert'].includes(v))v='pro';
+      if(!['pro','master'].includes(v))v='pro';
       try { localStorage.setItem('pth_offline_skill', v); } catch (e) {}
       var all = document.querySelectorAll('#cf-skill-pills .cf-preset');
       for (var i = 0; i < all.length; i++) all[i].classList.remove('active');

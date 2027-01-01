@@ -1,12 +1,14 @@
 // Is the solver opponent stronger? Same deal, same seat, same five opponents:
 // the seat is played once by each version and the results are subtracted.
-// usage: node lab/eval/swap.mjs [deals] [seats] [seed] [streets] [table]
+// usage: [STACKS=mixed] node lab/eval/swap.mjs [deals] [seats] [seed] [streets] [table]
+//   STACKS=mixed: every seat brings what it would at a cash table, else 150 BB
 //   streets: turn,river   table: master or pro (who sits in the other seats)
 import { OfflineTable, ACT } from '../../public/modules/offline/engine.mjs';
 import { decide } from '../../public/modules/offline/bots.mjs';
 import { proDecision } from '../../public/modules/offline/pro.mjs';
 import { styles } from '../../public/modules/offline/master.mjs';
 import fs from 'node:fs';
+import { cashSeat } from '../../public/modules/offline/cash-seats.mjs';
 import { interval } from '../bankroll-stats.mjs';
 import { seeded } from './seeded.mjs';
 
@@ -19,6 +21,14 @@ function play(i, seat, skill) {
   const queue = [];
   const players = Array.from({ length: seats }, (_, j) => ({ id: j + 1, isBot: true, stack: 3000,
     bot: { skill: j === seat ? skill : others, arch: roster[(i + j) % roster.length], rng: seeded((seed + i) * 359 + j * 821) } }));
+  if (process.env.STACKS === 'mixed') {
+    const rng = seeded((seed + i) * 7 + 3);
+    for (const p of players) {
+      const own = cashSeat(p.bot.arch, rng);
+      Object.assign(p, own, { stack: Math.round(own.stack * 20) });
+    }
+  }
+  const begin = players.map((p) => p.stack), chips = begin.reduce((a, b) => a + b);
   const table = new OfflineTable({ players, cash: true, smallBlind: 10, rng: seeded(seed + i), onEvent: (e) => queue.push(e) });
   table.nextHand();
   let used = false;
@@ -33,8 +43,8 @@ function play(i, seat, skill) {
     }
     if (!table.act(e.playerId, d.action, d.amountTo)) throw Error('illegal action');
   }
-  if (players.reduce((s, p) => s + p.stack, 0) !== seats * 3000) throw Error('chips were lost');
-  return { net: (players[seat].stack - 3000) / 20, used };
+  if (players.reduce((s, p) => s + p.stack, 0) !== chips) throw Error('chips were lost');
+  return { net: (players[seat].stack - begin[seat]) / 20, used };
 }
 const gains = [];
 let changed = 0;
@@ -51,6 +61,6 @@ for (let i = 0; i < deals; i++) {
 }
 if (process.env.GAINS) fs.writeFileSync(process.env.GAINS, JSON.stringify(gains));
 const { rate, low, high } = interval(gains);
-console.log(JSON.stringify({ deals, seats, seed, others, streets: proDecision.streets, hands: deals * seats, changed,
+console.log(JSON.stringify({ deals, seats, seed, others, stacks: process.env.STACKS ?? 150, streets: proDecision.streets, hands: deals * seats, changed,
   gainBB100: +rate.toFixed(2), low: +low.toFixed(2), high: +high.toFixed(2),
   ms: Math.round(spent / (solved || 1)), slowest: Math.round(slowest) }));

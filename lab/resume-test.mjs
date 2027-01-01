@@ -66,7 +66,7 @@ try {
   await p.fill('#cf-players', '2');
   await p.fill('#cf-raise-every', '2');
   await p.click('[data-skill="pro"]');
-  assert.equal(await p.locator('[data-skill]').count(), 3);
+  assert.equal(await p.locator('[data-skill]').count(), 2);
   await p.waitForTimeout(500);
   await shot('options');
   await p.click('.cf-create-btn');

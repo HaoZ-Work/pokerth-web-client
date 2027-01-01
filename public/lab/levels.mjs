@@ -1,4 +1,4 @@
-// Opponent levels: names on the table form and in the archive.
+// Opponent levels. `expert` can no longer be chosen, but old hands still show it.
 export const levels = {
   pro: {
     name: '主力训练',
@@ -10,6 +10,5 @@ export const levels = {
   },
   expert: {
     name: '旧版',
-    desc: '最早的版本，没有求解器，也不能选对手风格。留作对照，暂时不用来训练。',
   },
 };

@@ -142,7 +142,11 @@ export class OfflineTable {
     }
     const sb = this._sbForLevel(this.level); const bb = sb*2;
     this.sb=sb; this.bb=bb;
-    if (this.cash) for(const p of live) if(p.isBot) p.stack=Math.max(p.stack,150*bb);
+    // Bots rebuy between hands. Each has its own amount and its own limit.
+    if (this.cash) for(const p of live) if(p.isBot){
+      const full=p.buyIn??150;
+      if(p.stack<(p.reload??full)*bb) p.stack=full*bb;
+    }
     // advance button to next live player
     do { this.button=(this.button+1)%this.players.length; } while(!this.players[this.button].in);
     // Exception rule (upstream b6f5f7c, fixes pokerth#541): nobody posts the big

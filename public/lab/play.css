@@ -185,7 +185,7 @@ body #s-connect {
 }
 
 #cf-skill-pills {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .adv-row:has(#adv-winnerpopup),
 .adv-row:has(#adv-pausehands),
