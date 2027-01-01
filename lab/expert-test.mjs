@@ -38,6 +38,7 @@ assert.deepEqual(Object.keys(ctx.opponents[0]).sort(), [
   'entered',
   'id',
   'opened',
+  'pos',
   'stack',
   'street',
 ]);

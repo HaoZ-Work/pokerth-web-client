@@ -69,7 +69,7 @@ export class OfflineTable {
     this.players.forEach(p=>{ p.isBot=!!p.isBot; if(p.in===undefined) p.in=true; });
     // Session-local public counts. No hole cards or bot configuration.
     this.observations = Object.fromEntries(this.players.map(p=>[p.id,
-      {hands:0,entered:0,raises:0,faced:0,folds:0,post:0,bets:0}]));
+      {hands:0,entered:0,raises:0,faced:0,folds:0,post:0,bets:0,spots:0,threes:0}]));
     this.baseSB = opts.smallBlind || 10;
     this.raiseEvery = opts.raiseEvery || 7;       // every N hands (mode 1) or N minutes (mode 2)
     this.raiseMode    = opts.raiseMode    || 1;   // 1 = every N hands, 2 = every N minutes
@@ -253,7 +253,7 @@ export class OfflineTable {
     const posFromButton = order.findIndex(x=>x.id===p.id);     // 0 = dealer/button (acts last postflop)
     // Public ledger only. Do not expose the deck, rival cards or their styles.
     const opponents=this._activeNotFolded().filter(q=>q.id!==p.id).map(q=>({
-      id:q.id,stack:q.stack,committed:this.h.committed[q.id],street:this.h.streetCommit[q.id],
+      id:q.id,pos:order.findIndex(x=>x.id===q.id),stack:q.stack,committed:this.h.committed[q.id],street:this.h.streetCommit[q.id],
       ...this.h.lines[q.id],bets:this.h.lines[q.id].bets.slice()
     }));
     const invested=this.h.committed[p.id];
@@ -431,8 +431,14 @@ export class OfflineTable {
       const o=this.observations[p.id], line=this.h.lines[p.id];
       o.hands++; o.entered+=Number(line.entered); o.raises+=Number(line.opened);
     }
+    let raised=0;
     for(const a of this.h.history){
       const o=this.observations[a.id];
+      // Chances to re-raise a single open, and how often that happened.
+      if(!a.cards){
+        if(raised===1){o.spots=(o.spots||0)+1;if(a.kind==='bet')o.threes=(o.threes||0)+1;}
+        if(a.kind==='bet')raised++;
+      }
       if(a.faced){o.faced++;if(a.kind==='fold')o.folds++;}
       if(a.cards>0){o.post++;if(a.kind==='bet')o.bets++;}
     }

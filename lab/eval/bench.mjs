@@ -111,7 +111,7 @@ export function context({ street, hole, board, pre, post, pos: hero, pot, option
   } else skip(me);
   const own = ps[me];
   assert(!own.out);
-  const opponents = ps.filter((p) => !p.out && p.id !== me).map((p) => ({ ...p, stack: 1000 - p.committed }));
+  const opponents = ps.filter((p) => !p.out && p.id !== me).map((p) => ({ ...p, pos: (p.id + 3) % 6, stack: 1000 - p.committed }));
   const stack = 1000 - own.committed,
     callAmt = Math.min(stack, Math.max(0, high - own.street));
   const legal = {

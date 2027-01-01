@@ -41,6 +41,7 @@ for (let i = 0; i < 80; i++) {
       'entered',
       'id',
       'opened',
+      'pos',
       'stack',
       'street',
     ]);
@@ -52,6 +53,8 @@ for (let i = 0; i < 80; i++) {
       'hands',
       'post',
       'raises',
+      'spots',
+      'threes',
     ]);
   }
   const before = structuredClone(t);

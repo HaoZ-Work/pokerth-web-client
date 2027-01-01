@@ -1,6 +1,7 @@
 // Pure local policy. No table reference, player identities, hidden cards or deck RNG.
 import { ACT } from './engine.mjs';
 import { matrix, widths } from './ranges.mjs';
+import { cashPreflop, rangeWidth } from './preflop.mjs';
 
 export const styles = {
   rock: {
@@ -73,7 +74,7 @@ function equity(row, w) {
 // Reweight candidate holdings by the action on the street where it happened.
 // Historical observations are shrunk toward a prior for short tournaments.
 function weight(r, top, board, rank, a, b) {
-  const width = r.opened ? clamp(r.pfr * 1.25, 0.1, 0.78) : r.entered ? clamp(r.vpip + 0.1, 0.22, 0.93) : 1;
+  const width = r.width ?? (r.opened ? clamp(r.pfr * 1.25, 0.1, 0.78) : r.entered ? clamp(r.vpip + 0.1, 0.22, 0.93) : 1);
   let w = 0.035 + 0.965 / (1 + (top / width) ** 3);
   for (const z of r.line) {
     if (!z.cards || z.kind === 'fold') continue;
@@ -189,8 +190,11 @@ export function masterDecision(ctx, arch, rng, rank) {
       vpip: (t.entered + 4) / (t.hands + 10),
       fold: (t.folds + 5) / (t.faced + 10),
       aggression: (t.bets + 2) / (t.post + 6),
+      rethree: ((t.threes ?? 0) + 1.5) / ((t.spots ?? 0) + 15),
     };
   });
+  // Cash ranges follow the preflop action. A re-raiser is not any opener.
+  if (ctx.cash) for (const p of opp) p.width = rangeWidth(p, ctx.publicLine, n);
   const effective = Math.min(L.maxRaiseTo, Math.max(...opp.map((p) => p.stack + p.street)));
   const protect = !ctx.cash && n >= 4;
   // A short remaining stack increases the elimination cost of a race
@@ -227,6 +231,10 @@ export function masterDecision(ctx, arch, rng, rank) {
         )
       : match(why);
   if (!board.length) {
+    if (ctx.cash && depth > 20) {
+      const trend = clamp((fold - 0.5) * 0.8, -0.13, 0.14);
+      return cashPreflop(ctx, { s, arch, rng, opp, trend, effective, canRaise, price, paid });
+    }
     const opened = opp.filter((p) => p.opened),
       limps = opp.filter((p) => p.entered && !p.opened).length;
     const first = !opened.length;
@@ -298,16 +306,6 @@ export function masterDecision(ctx, arch, rng, rank) {
         if (call > stack * 0.22 && pressure < 0.4 && top > (depth > 18 ? 0.034 : depth > 8 ? 0.057 : 0.145))
           return pass('discipline');
         if ((top < 0.13 && eq > odds + buffer + premium + 0.045) || odds < 0.09) return match('price');
-        return pass('discipline');
-      }
-      if (ctx.cash && depth > 20) {
-        // Deep stacks keep a fourth bet in proportion to the previous raise.
-        if (top < 0.018 && price < 40 * bb) return raise(price * (late ? 2.2 : 2.45), 'commit');
-        const wheel = suited && ace && hole.some((c) => c % 13 <= 3);
-        if (wheel && reraised && !multiple && price <= 10 * bb && late && rng() < s.bluff * 0.55)
-          return raise(price * 2.15, 'reraise');
-        if (top < 0.018 || (top < 0.15 && eq > odds + buffer + 0.035) || odds < 0.09)
-          return match('price');
         return pass('discipline');
       }
       if (top < 0.018 || (eq > 0.6 && top < 0.16) || (depth < 10 && eq > 0.49 && canRaise && !multiple))

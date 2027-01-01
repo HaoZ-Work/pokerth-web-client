@@ -1,11 +1,17 @@
 // Duplicate cash deals: compare equal style mixes and rotate both policies.
+// usage: node lab/eval/cash.mjs [groups] [seats] [seed] [other checkout]
+// Without a checkout the opponent is the tournament policy of this version.
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { OfflineTable, ACT } from '../../public/modules/offline/engine.mjs';
 import { decide } from '../../public/modules/offline/bots.mjs';
 import { styles } from '../../public/modules/offline/master.mjs';
 import { interval } from '../bankroll-stats.mjs';
+import { seeded as random } from './seeded.mjs';
 
-const [groups = 500, seats = 6, seed = 710000] = process.argv.slice(2).map(Number);
+const [groups = 500, seats = 6, seed = 710000] = process.argv.slice(2, 5).map(Number);
+const other = process.argv[5];
+const rival = other ? (await import(path.resolve(other, 'public/modules/offline/bots.mjs'))).decide : decide;
 assert([6, 8].includes(seats) && Number.isSafeInteger(seed) && Number.isSafeInteger(groups) && groups > 1);
 const roster = Object.keys(styles);
 const bb = 20;
@@ -13,15 +19,6 @@ const stack = 150 * bb;
 const newCounts = () => ({ hands: 0, vpip: 0, pfr: 0, three: 0, threeOpp: 0 });
 const policies = Object.fromEntries(['cash', 'classic'].map((name) =>
   [name, Object.fromEntries(roster.map((arch) => [arch, newCounts()]))]));
-function random(a) {
-  return () => {
-    let t = (a = (a + 0x6d2b79f5) | 0);
-    t = Math.imul(t ^ (t >>> 15), 1 | t);
-    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 const rates = [];
 for (let i = 0; i < groups; i++) {
   let group = 0;
@@ -40,7 +37,7 @@ for (let i = 0; i < groups; i++) {
     for (const e of queue) {
       if (e.type === 'turn') {
         const p = ps[e.playerId - 1];
-        const d = decide({ ...e, cash: p.cash }, p.bot);
+        const d = p.cash ? decide({ ...e, cash: true }, p.bot) : rival({ ...e, cash: !!other }, p.bot);
         const l = e.legal;
         if (d.action === ACT.RAISE) {
           assert(l.canRaise && d.amountTo <= l.maxRaiseTo && d.amountTo >= Math.min(l.minRaiseTo, l.maxRaiseTo));

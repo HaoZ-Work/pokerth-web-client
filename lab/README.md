@@ -90,6 +90,7 @@ node lab/db-test.mjs
 node lab/bankroll-test.mjs
 node lab/bankroll-stats-test.mjs
 node lab/cash-engine-test.mjs
+node lab/preflop-test.mjs
 node lab/raise-test.mjs
 node lab/study-test.mjs
 node lab/coach-provider-test.mjs
@@ -166,7 +167,7 @@ node lab/match-test.mjs expert
 
 ### 输入和判断
 
-[决策源码](../public/modules/offline/master.mjs)只接收当前座位的局面、风格、独立随机源和牌型评估函数。引擎保留发牌权。机器人可观察本手已经发生的操作、牌面、各座位筹码，以及本场此前的入池、加注、面对下注弃牌和翻后进攻次数。小样本向初始值收缩。换场后重新统计。没有跨场身份追踪或模型服务。
+[决策源码](../public/modules/offline/master.mjs)只接收当前座位的局面、风格、独立随机源和牌型评估函数。引擎保留发牌权。机器人可观察本手已经发生的操作、牌面、各座位筹码，以及本场此前的入池、加注、面对下注弃牌和翻后进攻次数。小样本向初始值收缩。换场后重新统计。没有跨场身份追踪或模型服务。现金桌翻前由[单独的模块](../public/modules/offline/preflop.mjs)决定，并额外记录各座位的再加注频率，依据和评测见 [eval/README.md](eval/README.md)。
 
 [生成脚本](build-ranges.mjs)从本地牌型评估器生成 169 类起手牌查表，包含对八档范围的单挑全押模拟权益。多人时根据位置、跟注价格、筹码深度、对手行为和出局风险调整。翻牌后用已公开的每轮行动给各个可能组合加权，采样时排除重复牌。单挑河牌遍历全部可用组合，概率取决于对手范围假设。
 
