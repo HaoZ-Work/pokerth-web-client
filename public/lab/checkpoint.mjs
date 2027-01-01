@@ -1,6 +1,7 @@
 import { accountPage, getSave, playSitting, saveKey, sittingSave } from './saves.mjs';
 import { bankrollRequest } from './bankroll-api.mjs';
 import { holdSitting } from './sitting-lock.mjs';
+import { openQuit } from './quit.mjs';
 
 let current,
   log = [],
@@ -35,16 +36,36 @@ export const tablePlan = () => plan;
 export const accountState = () => account;
 export const server = () => current;
 
-export function pauseSitting() {
-  if (!plan) return false;
-  if (current) pause();
-  else location.replace(accountPage(plan.hero));
+// Every way out of a running game asks the same question.
+export function quit() {
+  const meta = stored?.meta;
+  if (!current?.table || !meta || current.stopped) return false;
+  // A finished tournament only waits for its result to be read.
+  if (meta.place) pause();
+  else openQuit({ server: current, meta, plan, pause, discard, mark });
   return true;
+}
+export function pauseSitting() {
+  if (quit()) return true;
+  if (!plan) return false;
+  location.replace(accountPage(plan.hero));
+  return true;
+}
+function mark() {
+  button.textContent = current?.leaving ? '打完就走' : '退出';
+}
+function discard() {
+  if (!current) return;
+  paused = true;
+  current.stopped = true;
+  current._clearHumanTimer();
+  window.stopTurnTimer?.();
+  finished();
 }
 const button = document.createElement('button');
 button.id = 'lab-pause';
 button.type = 'button';
-button.textContent = '暂停';
+button.textContent = '退出';
 button.className = 'lab-link';
 button.disabled = true;
 document
@@ -71,6 +92,7 @@ export function recordEvent(server, ev, meta) {
       server.table.players.map((p) => [p.id, p.stack + (server.table.h.committed[p.id] || 0)]),
     );
     button.disabled = false;
+    mark();
   }
   if (replayable.includes(ev.type)) {
     // Only the local player's hole cards are needed by the protocol.
@@ -158,7 +180,7 @@ export function pause() {
   window.stopTurnTimer?.();
   location.replace(plan ? accountPage(plan.hero) : '/');
 }
-button.onclick = pause;
+button.onclick = quit;
 window.addEventListener('pagehide', () => {
   if (current && !paused && !current.stopped) save();
 });

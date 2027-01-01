@@ -8,6 +8,15 @@ const habits = {
   station: { buy: [50, 60, 80, 100], tops: 0.2 },
   maniac: { buy: [60, 100, 150], tops: 0.3 },
 };
+// Hands a player stays: at least 15, about 80 on average.
+export const stay = (rng) => 15 + Math.round(-65 * Math.log(1 - rng()));
+// Why an opponent gets up before the next hand, or null to stay.
+export function departure(p, hands, bb, rng) {
+  if (p.until == null) return null;
+  if (!p.stack) return rng() < 0.5 ? 'broke' : null;
+  if (hands >= p.until) return 'done';
+  return p.stack > 2.2 * p.buyIn * bb && rng() < 0.04 ? 'ahead' : null;
+}
 export function cashSeat(arch, rng) {
   const { buy, tops } = habits[arch] ?? habits.tag;
   const buyIn = buy[Math.floor(rng() * buy.length)];

@@ -51,6 +51,7 @@ const state = () =>
   });
 async function reopen(selector) {
   await p.click(selector);
+  if (selector === '#lab-pause') await p.getByRole('button', { name: '保存，下次继续' }).click();
   await p.waitForURL(url + '/');
   await p.close();
   await open();
@@ -64,6 +65,7 @@ try {
   await p.fill('#nick', 'PokerLab-QA');
   await p.click('button[onclick="App.connect()"]');
   await p.fill('#cf-players', '2');
+  await p.click('#lab-more');
   await p.fill('#cf-raise-every', '2');
   await p.click('[data-skill="pro"]');
   assert.equal(await p.locator('[data-skill]').count(), 2);
@@ -88,7 +90,11 @@ try {
   await p.waitForTimeout(12500);
   assert(await p.locator('.settle').isVisible());
   assert.equal((await state()).hand, 1);
-  await reopen('.st-save');
+  // The button at the end of a hand asks the same question.
+  await p.click('.st-save');
+  await p.getByRole('button', { name: '继续打' }).click();
+  await p.click('.st-save');
+  await reopen('#lab-quit button:has-text("保存")');
   await p.waitForSelector('.settle');
   assert.equal(await p.locator('.st-lines').innerText(), settled);
   console.log('settlement held 12.5s, reload OK');

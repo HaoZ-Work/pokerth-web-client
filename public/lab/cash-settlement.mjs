@@ -43,6 +43,7 @@ export function cashSettlement(panel, footer, cont, next, hero) {
   strip.after(stop);
 
   const leave = element(footer, 'button', '离桌');
+  leave.id = 'st-leave';
   const buy = element(footer, 'button', '补码');
   const message = element(panel, 'p');
   message.className = 'st-cash-message';
@@ -156,7 +157,15 @@ export function cashSettlement(panel, footer, cont, next, hero) {
       message.textContent = '已补码，继续后开始下一手。';
     });
   };
+  // The player already chose to go. The hand must be recorded first.
+  const go = (tries) => {
+    if (!server.leaving || server.stopped || !leave.isConnected) return;
+    if (meta.sent) leave.click();
+    else if (tries) setTimeout(go, 100, tries - 1);
+  };
+  go(80);
   cont.onclick = () => {
+    server.leaving = null;
     if (busy || retry || stack <= 0) return;
     cont.disabled = true;
     next();

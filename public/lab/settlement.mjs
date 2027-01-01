@@ -176,8 +176,9 @@ export function settlement(ov, S, paid, next) {
       );
   }
   const footer = text(panel, 'div', 'st-bottom', '');
-  const pause = text(footer, 'button', 'st-save', '保存退出');
-  pause.onclick = () => window.pokerLab.pause();
+  const live = !cash && !window.pokerLab.finalPlace();
+  const pause = text(footer, 'button', 'st-save', live ? '退出' : '保存退出');
+  pause.onclick = () => (live ? window.pokerLab.quit() : window.pokerLab.pause());
   const cont = text(footer, 'button', 'winner-dismiss', '继续 ▶');
   cont.onclick = () => {
     cont.disabled = true;

@@ -862,6 +862,16 @@ dialog .coach-settings {
   display: block;
   font-size: 30px;
 }
+#bank-more > * + * {
+  margin-top: 14px;
+}
+#bank-more > label {
+  display: block;
+}
+#bank-more summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
 .bank-card {
   background: #e7f6f0;
 }

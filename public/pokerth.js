@@ -7945,6 +7945,7 @@ const App = (() => {
       // confirmation modal — clicking 'Quit' will then call leaveGame()
       // as usual; clicking 'Cancel' just dismisses the modal.
       closeHeaderOverflow();
+      if (window.pokerLab?.quit?.()) return;
       var ld = document.getElementById('leave-dialog');
       if (ld) ld.style.display = 'flex';
     },
@@ -8766,9 +8767,9 @@ const App = (() => {
       if (window._offlineMode) {
         var baseOffline = {
           name: _defaultNameForMode(),
-          players: 10,
+          players: 8,
           blind: 10,
-          stack: 5000,
+          stack: 3000,
           timeout: 20,
           raiseEvery: 8,
           guiSpeed: 4,
@@ -8940,6 +8941,7 @@ const App = (() => {
       if (window._offlineMode && !window.pokerLab?.tablePlan?.() && !_advGet('create_dialog', true)) {
         try {
           this._applyCreateFormDefaults(true);   // baseline + derniers réglages utilisés
+          window.pokerLab?.setup();
           window._offlineAutoReplay = true;
           this.createGame();
           return;
@@ -9001,6 +9003,7 @@ const App = (() => {
           this.applyPreset('ranking', document.querySelector('.cf-preset[data-preset="ranking"]'));
         }
       } catch (e) {}
+      window.pokerLab?.setup();
       show('s-create');
     },
     closeCreatePage() {

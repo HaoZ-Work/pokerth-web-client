@@ -68,8 +68,8 @@ export class OfflineTable {
     if (opts.cash) this.cash = true;
     this.players.forEach(p=>{ p.isBot=!!p.isBot; if(p.in===undefined) p.in=true; });
     // Session-local public counts. No hole cards or bot configuration.
-    this.observations = Object.fromEntries(this.players.map(p=>[p.id,
-      {hands:0,entered:0,raises:0,faced:0,folds:0,post:0,bets:0,spots:0,threes:0}]));
+    this.observations = {};
+    this.players.forEach(p=>this.forget(p.id));
     this.baseSB = opts.smallBlind || 10;
     this.raiseEvery = opts.raiseEvery || 7;       // every N hands (mode 1) or N minutes (mode 2)
     this.raiseMode    = opts.raiseMode    || 1;   // 1 = every N hands, 2 = every N minutes
@@ -90,6 +90,8 @@ export class OfflineTable {
     this.button = -1;
     this.level = 0;
   }
+  // Nothing is known about a player who has just sat down.
+  forget(id){ this.observations[id]={hands:0,entered:0,raises:0,faced:0,folds:0,post:0,bets:0,spots:0,threes:0}; }
   livePlayers(){ return this.players.filter(p=>p.in); }
 
   start(){ this.onEvent({type:'gameStart', players:this.players.map(p=>({id:p.id,name:p.name,stack:p.stack,isBot:p.isBot,skill:p.skill}))}); this.t0=this.now(); this.nextHand(); }

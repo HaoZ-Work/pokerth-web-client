@@ -17,7 +17,8 @@ import { createAchievements } from '../achievements/index.mjs';
 import { t } from '../i18n.mjs';
 import { botFaceUrl, botFaceKind } from './bot-faces.mjs';
 import { rivalUnlock } from './rivals.mjs';
-import { cashSeat } from './cash-seats.mjs';
+import { cashSeat, departure, stay } from './cash-seats.mjs';
+import { tourney } from './tourney.mjs';
 
 const GS  = { preflop:0, flop:1, turn:2, river:3 };
 const NPA = { fold:1, check:2, call:3, bet:4, raise:5, allin:6 };
@@ -117,7 +118,8 @@ export class FakeServer {
         let i=0; while(i<e.length){ let s=0,r=0,b; do{ b=e[i++]; r+=(b&0x7f)*Math.pow(2,s); s+=7; }while(b&0x80); mb.push(r); }
       }
     }
-    this.cfg.manualBlinds = mb.filter(v=>Number.isInteger(v)&&v>0).sort((a,b)=>a-b);
+    // Blinds never go down, whatever the first one is.
+    this.cfg.manualBlinds = mb.filter(v=>Number.isInteger(v)&&v>this.cfg.smallBlind).sort((a,b)=>a-b);
   }
 
   begin(){ this._send('Announce', [[1,2,this.ver(5,1)],[2,2,this.ver(2,0)],[3,0,0],[4,0,0],[5,0,1]]); }
@@ -171,8 +173,8 @@ export class FakeServer {
     if(plan && !this.checkpoint){
       const cash=plan.kind==='cash';
       Object.assign(this.cfg, { cash, sitting:plan.id, maxPlayers:plan.players, smallBlind:plan.small_blind,
-        startMoney:cash?plan.stack:plan.first_buy_in, raiseMode:1, raiseEvery:cash?0:8, endRaiseMode:cash?3:1,
-        endRaiseValue:0, manualBlinds:[] });
+        startMoney:cash?plan.stack:plan.first_buy_in, raiseMode:1, raiseEvery:cash?0:tourney.raiseEvery, endRaiseMode:cash?3:1,
+        endRaiseValue:0, manualBlinds:cash?[]:tourney.manualBlinds });
       this.rawGameInfo=null;
       this.players[0].name=plan.hero;
     }
@@ -235,8 +237,7 @@ export class FakeServer {
     this._kickPending.clear();
   }
 
-  _pickBot(){
-    const id = this.players.length + 1;
+  _pickBot(id = this.players.length + 1){
     // Prefer the live create-form choice (persisted to localStorage) so the lobby
     // selector applies at bot-fill time; fall back to the connect-time value.
     let skill = this.botSkill;
@@ -253,6 +254,8 @@ export class FakeServer {
           custom=JSON.parse(localStorage.getItem('lab.seats')||'[]');
         } catch {}
         this.masterSeats=[];
+        // A mixed table also replaces a leaving player with any style.
+        this.cfg.mixed=!ids.includes(selected) && selected!=='custom';
         for(let i=0;i<9;i++){
           if(i%ids.length===0)for(let j=ids.length-1;j>0;j--){
             const k=Math.floor(this.rng()*(j+1));[ids[j],ids[k]]=[ids[k],ids[j]];
@@ -300,18 +303,48 @@ export class FakeServer {
       // fois puis renonce), systématique pour tag/lag/maniac dès normal/hard.
       // Décidé une fois au fill (skill ET archétype connus ici) ; _barrels /
       // _barrelStreet sont l'état par-main, remis à zéro au handStart.
-      const _barrelOn = (b.skill !== 'easy') && (b.arch !== 'station');
-      this.botCfg[b.id] = { aggr:b.aggr, rng:this.rng, skill:b.skill, arch:b.arch, callMargin:b.callMargin, bluffMul:b.bluffMul, entryEq:b.entryEq, openMul:b.openMul, _barrelOn, _barrels:0, _barrelStreet:null, _hadDraw:false };
-      // Each styled bot draws its simulations from a private stream.
-      // Its decisions never consume the deck generator directly.
-      if(b.skill==='master' || b.skill==='pro')this.botCfg[b.id].rng=_mulberry32(Math.floor(this.rng()*4294967296));
-      if(b.skill==='pro')this.botCfg[b.id].ask=this.askSolver;
+      this.botCfg[b.id] = this._botConf(b);
       this._send('GamePlayerJoined',[[1,0,this.gameId],[2,0,b.id],[3,0,0]]);
       this._info(b.id);
     }
     if(this.players.some(p=>p.skill==='pro')) warmSolver();
     this.pace(()=> this._send('StartEvent',[[1,0,this.gameId],[2,0,0],[3,0,0]]), 300);
   }
+  _botConf(b){
+    const _barrelOn = (b.skill !== 'easy') && (b.arch !== 'station');
+    const conf = { aggr:b.aggr, rng:this.rng, skill:b.skill, arch:b.arch, callMargin:b.callMargin, bluffMul:b.bluffMul, entryEq:b.entryEq, openMul:b.openMul, _barrelOn, _barrels:0, _barrelStreet:null, _hadDraw:false };
+    // Each styled bot draws its simulations from a private stream.
+    // Its decisions never consume the deck generator directly.
+    if(b.skill==='master' || b.skill==='pro')conf.rng=_mulberry32(Math.floor(this.rng()*4294967296));
+    if(b.skill==='pro')conf.ask=this.askSolver;
+    return conf;
+  }
+  // Cash table between hands: players get up and others take their seats.
+  _turnover(){
+    const t=this.table, bb=2*this.cfg.smallBlind, changes=[];
+    t.players.forEach((p,i)=>{
+      const why = p.isBot && departure(p, t.handNum, bb, this.rng);
+      if(!why) return;
+      const old=this.players[i];
+      if(this.cfg.mixed){ const ids=Object.keys(styles); this.masterSeats[p.id-2]=ids[Math.floor(this.rng()*ids.length)]; }
+      const b=this._pickBot(p.id), own=cashSeat(b.arch, this.rng);
+      const had=p.stack;
+      this._used.delete(old.name);
+      this.players[i]=b;
+      this.botCfg[b.id]=this._botConf(b);
+      Object.assign(p, { name:b.name, ...own, stack:Math.round(own.stack*bb), until:t.handNum+stay(this.rng) });
+      t.forget(p.id);
+      this._info(b.id);
+      changes.push({ why, left:old.name, had, joined:b.name, stack:p.stack });
+    });
+    if(changes.length) globalThis.pokerLab?.seatChange?.(changes);
+  }
+  // The player wants to go. Folding also rushes the rest of the hand.
+  leaveAfterHand(fold){
+    this.leaving = fold ? 'fold' : 'hand';
+    if(fold && this.table?.h?._pendingId===this.meId) this._foldOut();
+  }
+  _foldOut(){ this._clearHumanTimer(); this.table.act(this.meId, ACT.FOLD); }
 
   _info(id){
     const p=this.players.find(x=>x.id===id); if(!p) return;
@@ -350,7 +383,7 @@ export class FakeServer {
       const seat = { id:p.id, name:p.name, isBot:p.isBot, stack:this.cfg.startMoney };
       if(!this.cfg.cash || !p.isBot) return seat;
       const own = cashSeat(p.arch, this.rng);
-      return { ...seat, ...own, stack:Math.round(own.stack*2*this.cfg.smallBlind) };
+      return { ...seat, ...own, stack:Math.round(own.stack*2*this.cfg.smallBlind), until:stay(this.rng) };
     });
     this.table = new OfflineTable({ players:ps, smallBlind:this.cfg.smallBlind, raiseEvery:this.cfg.raiseEvery,
       raiseMode:this.cfg.raiseMode, endRaiseMode:this.cfg.endRaiseMode, endRaiseValue:this.cfg.endRaiseValue,
@@ -416,7 +449,7 @@ export class FakeServer {
   //   18g after the last round · next hand 96g later (78g when all folded).
   // _roAcc = time already booked since the last player spoke; the pauses are
   // wall-clock only, no rng draw: the deals and the bots' decisions are unchanged.
-  _g(){ return (11 - Math.max(1, Math.min(11, this.cfg.guiSpeed||5))) * 10; }
+  _g(){ return this.leaving==='fold' ? 0 : (11 - Math.max(1, Math.min(11, this.cfg.guiSpeed||5))) * 10; }
   // Sends later, unless the game was left (or another one started) meanwhile.
   _sendAt(name, spec, ms){
     if(this.replaying){this._send(name,spec);return;}
@@ -655,7 +688,10 @@ export class FakeServer {
         var _gap=_lead;   // 10g after the last action, plus the board and 4g on a new round
         var _ptSpec=[[1,0,G],[2,0,ev.playerId],[3,0,GS[ev.gameState]]];
         this._sendAt('PlayersTurn', _ptSpec, _gap);
-        if(ev.playerId!==this.meId){
+        if(ev.playerId===this.meId && this.leaving==='fold'){
+          const tb=this.table;
+          this.pace(()=>{ if(!this.stopped && this.table===tb && tb.h._pendingId===this.meId) this._foldOut(); }, 0);
+        } else if(ev.playerId!==this.meId){
           // The bot acts 10g (preflop) or 7g later, whatever it decides. The
           // unused this.rng() draw stays: it keeps the order of the draws (deck
           // + decide), hence every seeded game, unchanged.
@@ -734,7 +770,7 @@ export class FakeServer {
         var _tbN=this.table;
         var _next=()=>{ if(!this.stopped && this.table && this.table===_tbN){
           this._applyKicks();
-          if(this.cfg.cash) globalThis.pokerLab?.beforeCashHand?.(this);
+          if(this.cfg.cash){ globalThis.pokerLab?.beforeCashHand?.(this); this._turnover(); }
           this.table.nextHand();
         } };
         // Pause entre les mains : on retient la continuation au lieu de la

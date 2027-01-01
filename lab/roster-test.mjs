@@ -18,6 +18,8 @@ try {
     await p.goto(url + '/play');
     await p.locator('#nick').fill('RosterTest');
     await p.locator('button[onclick="App.connect()"]').click();
+    // The second visit remembers that the full form is open.
+    if (await p.locator('.lab-simple').count()) await p.click('#lab-more');
     await p.locator('#cf-players').fill('6');
     await p.locator('#cf-players').blur();
     await p.locator('#lab-lineup').waitFor();

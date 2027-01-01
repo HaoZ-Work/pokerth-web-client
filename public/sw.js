@@ -295,6 +295,7 @@ const ASSETS = [
   '/modules/offline/master.mjs',
   '/modules/offline/preflop.mjs',
   '/modules/offline/cash-seats.mjs',
+  '/modules/offline/tourney.mjs',
   '/modules/offline/pro.mjs',
   '/modules/offline/solver.mjs',
   '/modules/offline/solver-client.mjs',

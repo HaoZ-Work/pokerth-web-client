@@ -56,7 +56,7 @@ function sittingHistory(container, rows) {
     const title = kind(s) + ' · ' + blinds(s) + ' · ' + s.players + ' 人';
     if (s.hands) link(row, title, '/?' + new URLSearchParams({ sitting: s.id, mode: s.kind }));
     else el(row, 'strong', title);
-    const reason = { left: '已离桌', forced: '强制结束', finished: '第 ' + s.place + ' 名' }[s.close_reason] ?? '进行中';
+    const reason = { left: '已离桌', forced: s.kind === 'sng' ? '中途退赛' : '强制结束', finished: '第 ' + s.place + ' 名' }[s.close_reason] ?? '进行中';
     el(row, 'p', date(s.opened_at) + ' · ' + reason + ' · ' + s.hands + ' 手 · ' + delta(s.result));
   }
 }
@@ -147,13 +147,21 @@ function render() {
 
 const form = $('bank-sitting-form');
 let attempt, lastDefault;
+// Start from the last table. A new player gets eight seats at 10/20.
+let last = {};
+try {
+  last = JSON.parse(localStorage.getItem('lab.plan')) ?? {};
+} catch {}
+for (const k of ['kind', 'small_blind', 'buy_in']) if (last[k]) form.elements[k].value = last[k];
+// A hidden field cannot show its own error.
+form.addEventListener('invalid', () => { $('bank-more').open = true; }, true);
 function plan(resetStop = false) {
   if (!state?.account) return;
   const f = form.elements;
   const cash = f.kind.value === 'cash';
   const min = cash ? 2 : 6;
   if (f.players.options[0]?.value !== String(min)) {
-    const old = Number(f.players.value) || 6;
+    const old = Number(f.players.value || last.players) || 8;
     f.players.replaceChildren();
     for (let n = min; n <= 10; n++) f.players.add(new Option(String(n), String(n)));
     f.players.value = Math.max(old, min);
@@ -168,6 +176,9 @@ function plan(resetStop = false) {
   $('bank-buy-text').textContent = fmt(amount) + ' 筹码 · ' + f.buy_in.value + ' 大盲';
   if (resetStop && (!f.stop_loss.value || Number(f.stop_loss.value) === lastDefault)) f.stop_loss.value = amount;
   lastDefault = amount;
+  $('bank-summary').textContent = f.players.value + ' 人 · 盲注 ' + blind + '/' + blind * 2 + (cash
+    ? ' · 带入 ' + fmt(amount) + ' · 亏 ' + fmt(Number(f.stop_loss.value)) + ' 提醒你停'
+    : ' 起，每 10 手小涨一级 · 报名费 3,000');
   const share = state.equity > 0 ? amount / state.equity : 0;
   $('bank-risk').textContent = '占账户 ' + pct(share) + (amount > state.equity ? ' · 净值不足' :
     cash ? ' · 止损提醒不会阻止继续训练' : '');
@@ -196,6 +207,10 @@ form.onsubmit = (e) => {
   if (attempt?.fingerprint !== fingerprint) attempt = { fingerprint, key: requestKey() };
   action(form, async () => {
     const s = await bankrollRequest('/sittings', { ...data, key: attempt.key });
+    const { kind, small_blind, players } = data;
+    try {
+      localStorage.setItem('lab.plan', JSON.stringify({ kind, small_blind, players, buy_in: form.elements.buy_in.value }));
+    } catch {}
     location.href = playSitting(s.id);
   });
 };

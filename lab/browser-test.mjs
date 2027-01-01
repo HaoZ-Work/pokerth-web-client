@@ -20,6 +20,7 @@ try {
   await p.waitForTimeout(2400);
   await shot('signin');
   await p.locator('button[onclick="App.connect()"]').click();
+  await p.locator('#lab-more').click();
   await p.locator('[data-preset="rapide"]').first().click();
   await p.locator('#cf-players').fill('2');
   await p.locator('[data-skill="pro"]').first().click();

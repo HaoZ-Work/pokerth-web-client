@@ -35,6 +35,8 @@ try {
   await p.locator('#free-practice').click();
   await p.locator('#nick').fill('PokerLab-QA');
   await p.locator('button[onclick="App.connect()"]').click();
+  await p.locator('#lab-more').click();
+  await p.locator('#cf-mb0').check({ force: true });
   await p.locator('#cf-players').fill(String(n));
   await p.locator('#cf-stack').fill('1500');
   await p.locator('#cf-blind').fill('50');

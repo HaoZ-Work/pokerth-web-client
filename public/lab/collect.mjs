@@ -1,5 +1,6 @@
 import * as checkpoint from './checkpoint.mjs';
 import './roster.mjs';
+import { setup } from './setup.mjs';
 import { drain, upload } from './sync.mjs';
 
 const links = [...document.querySelectorAll('.screen > .header')].map((header) => {
@@ -25,6 +26,8 @@ function status(n) {
 window.pokerLab = {
   tablePlan: checkpoint.tablePlan,
   pauseSitting: checkpoint.pauseSitting,
+  quit: checkpoint.quit,
+  setup,
   closeSitting: checkpoint.finished,
   get cash() { return checkpoint.tablePlan()?.kind === 'cash'; },
   cashContext: () => ({ meta, account: checkpoint.accountState(), server: checkpoint.server() }),
@@ -34,6 +37,13 @@ window.pokerLab = {
       if (amount > 0) server.table.rebuy(amount);
       delete server.cashNextStack;
     }
+  },
+  // Opponents who left a cash table and the players who took their seats.
+  seatChange(changes) {
+    const n = (x) => x.toLocaleString('zh-CN');
+    window.showToast(changes.map((c) => c.left + (c.had ? ' 带着 ' + n(c.had) + ' 离桌' : ' 输光离桌') + '，' +
+      c.joined + ' 带 ' + n(c.stack) + ' 坐下').join('；'), { icon: '⇄', duration: 6000 });
+    document.getElementById('app-toast').classList.add('lab-seat-note');
   },
   handTime: () => meta?.started || Date.now(),
   finalPlace: () => meta?.place,
@@ -183,7 +193,9 @@ window.pokerLab = {
     meta.ended = new Date().toISOString();
     const sid = rec.sessionId,
       game = rec._curGame;
-    const players = rec.players.filter((p) => p.uniqueGameID === hand.uniqueGameID);
+    // The log names the players of the first hand. At a cash table they change.
+    const players = rec.players.filter((p) => p.uniqueGameID === hand.uniqueGameID)
+      .map((p) => (meta.cash && p.seat > 1 ? { ...p, player: meta.bots[p.seat - 2].name } : p));
     const packet = { source: 'live', sid, at: meta.started, meta, game, players, hand, actions };
     try {
       localStorage.setItem(

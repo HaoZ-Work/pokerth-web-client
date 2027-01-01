@@ -436,3 +436,77 @@ body #s-connect {
 .st-cash-message:empty { display: none; }
 .st-bottom { flex-wrap: wrap; }
 .settle [hidden] { display: none; }
+
+#lab-setup,
+#lab-more,
+#create-form.lab-simple > :not(#lab-setup, #lab-more, #cf-skill-row, .cf-actions, :has(> .cf-step > #cf-players)),
+.lab-simple #cf-skill-row > :not(#lab-roster),
+.lab-simple .cf-actions .btn-cf-reset,
+#create-form:not(.lab-simple) > #lab-setup {
+  display: none;
+}
+#create-form.lab-simple > #lab-setup {
+  display: block;
+  margin: 4px 2px 16px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--text);
+}
+#create-form > #lab-more {
+  display: block;
+  margin: 2px auto 14px;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 600 14px system-ui;
+  text-decoration: underline;
+  cursor: pointer;
+}
+#lab-quit {
+  width: min(92vw, 390px);
+  margin: auto;
+  padding: 20px;
+  border: 1px solid #44615f;
+  border-radius: 18px;
+  background: #10292e;
+  color: #eef8f7;
+  font: 15px/1.6 system-ui;
+}
+#lab-quit::backdrop {
+  background: #021717b5;
+}
+#lab-quit h2 {
+  margin: 0;
+  font-size: 20px;
+}
+#lab-quit p {
+  margin: 8px 0 14px;
+}
+#lab-quit p:empty {
+  display: none;
+}
+#lab-quit button {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 8px;
+  border: 1px solid #47716d;
+  border-radius: 11px;
+  background: #1b3c40;
+  color: #e3f3f0;
+  font: 600 15px system-ui;
+  cursor: pointer;
+}
+#lab-quit button.main {
+  background: #8ce9c7;
+  color: #093e36;
+}
+/* Over the empty board at the start of a hand, clear of the action buttons. */
+.app-toast.lab-seat-note {
+  top: 46dvh;
+  bottom: auto;
+  width: max-content;
+  max-width: min(84vw, 420px);
+  pointer-events: none;
+}

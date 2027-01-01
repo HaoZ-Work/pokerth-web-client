@@ -72,6 +72,8 @@ try {
     await page.locator('#bank-equity').filter({ hasText: '60,000' }).waitFor();
   }
   const plan = page.locator('#bank-sitting-form');
+  await shot('simple');
+  await page.locator('#bank-more summary').click();
   await plan.locator('[name=small_blind]').selectOption('5');
   await plan.locator('[name=players]').selectOption('2');
   await plan.locator('[name=buy_in]').press('Home');
@@ -92,6 +94,7 @@ try {
   await duplicate.getByText('这桌已在另一个标签页打开。').waitFor();
   await duplicate.close();
   await page.evaluate(() => window.App.closeTable());
+  await page.getByRole('button', { name: '保存，下次继续' }).click();
   await page.waitForURL(account);
   await page.close();
   await tab();
@@ -159,7 +162,7 @@ try {
   await page.getByText('已补码，继续后开始下一手。').waitFor();
   assert.match(await result.innerText(), /桌上筹码\s*500/);
   await shot('rebuy');
-  await page.getByRole('button', { name: '离桌', exact: true }).click();
+  await page.locator('#st-leave').click();
   await page.waitForURL(account);
   await page.locator('#bank-plan').waitFor();
   assert.equal((await ledger()).sitting, null);
@@ -172,6 +175,8 @@ try {
   await page.goto(account);
   const sngPlan = page.locator('#bank-sitting-form');
   await sngPlan.locator('[name=kind]').selectOption('sng');
+  await page.locator('#bank-more summary').click();
+  await sngPlan.locator('[name=players]').selectOption('6');
   await sngPlan.getByRole('button', { name: '开始本次训练' }).click();
   await page.waitForFunction(() => window.PthState?.handNum === 1);
   const sng = (await ledger()).sitting;
@@ -181,7 +186,7 @@ try {
     const { server } = window.pokerLab.cashContext();
     return [server.cfg.startMoney, server.cfg.smallBlind, server.cfg.raiseEvery, server.players.length,
       server.players.slice(1).every((p) => p.skill === 'pro')];
-  }), [3000, 10, 8, 6, true]);
+  }), [3000, 10, 10, 6, true]);
   await shot('sng');
   await page.close();
   const other = await browser.newPage();
