@@ -1,5 +1,6 @@
 import { bestHand } from '../modules/offline/engine.mjs';
 import { study } from './study.mjs';
+import { cashSettlement } from './cash-settlement.mjs';
 function compareHands(a, b) {
   if (!a || !b) return Number(!!b) - Number(!!a);
   for (let i = 0; i < a.length; i++) {
@@ -90,6 +91,7 @@ function text(parent, tag, cls, label) {
 export function settlement(ov, S, paid, next) {
   clearTimeout(window._winnerTimer);
   const snap = S._handResultSnapshot;
+  const cash = window.pokerLab.cash;
   const board = S.commCards.filter(Number.isInteger);
   const rows = standings(snap, paid, S.myId, board, S.myCards);
   const me = rows.find((p) => p.hero);
@@ -143,13 +145,14 @@ export function settlement(ov, S, paid, next) {
       name,
       'small',
       '',
-      (r.stack ? '筹码第 ' + r.rank + ' 名' : '出局 · 第 ' + r.rank + ' 名') + ' · ' + fmt(r.stack),
+      cash ? '结算筹码 ' + fmt(r.stack) :
+        (r.stack ? '筹码第 ' + r.rank + ' 名' : '出局 · 第 ' + r.rank + ' 名') + ' · ' + fmt(r.stack),
     );
     if (evaluated) text(name, 'small', 'st-five', fiveRanks(evaluated));
     const middle = text(row, 'div', 'st-cards', '');
     if (visible) middle.innerHTML = hole.map((c) => window.cardHtml(c, 'xsm', false)).join('');
     text(middle, 'small', '', (r.folded ? '弃牌 · ' : '') + hand);
-    if (evaluated) text(middle, 'span', 'st-hand-rank', '牌型 ' + (10 - evaluated.r) + '/10');
+    if (evaluated && !cash) text(middle, 'span', 'st-hand-rank', '牌型 ' + (10 - evaluated.r) + '/10');
     const net = text(row, 'div', 'st-net ' + color(r.net), '');
     text(net, 'b', '', signed(r.net));
     text(
@@ -180,6 +183,7 @@ export function settlement(ov, S, paid, next) {
     cont.disabled = true;
     next();
   };
+  if (cash) cashSettlement(panel, footer, cont, next, me);
   ov.style.display = 'flex';
 }
 

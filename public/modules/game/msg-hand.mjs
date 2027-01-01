@@ -384,12 +384,22 @@ function onHandStart(sub) {
     // _myStackAtHandStart restait figé au buy-in initial → « solde net » de
     // session gonflé et « pire perte » jamais enregistrée. En ligne : idempotent
     // (seatData porte déjà la même valeur que celle figée par GameStartInitial).
+    if (window.pokerLab?.cash && sub[100]) {
+      for (const raw of sub[100]) {
+        const seat = Proto.decode(raw);
+        const data = S.seatData[Proto.u32(seat, 1)];
+        if (data) {
+          data.money = Proto.u32(seat, 2);
+          data.active = true;
+        }
+      }
+    }
     S._seatStackAtHandStart = {};
     for (const _sp2 of S.seats) {
       if (S.seatData[_sp2] && S.seatData[_sp2].money != null) S._seatStackAtHandStart[_sp2] = S.seatData[_sp2].money;
     }
     S._myStackAtHandStart = (S._seatStackAtHandStart[S.myId] != null) ? S._seatStackAtHandStart[S.myId] : null;
-    placeHandStart(sub[5]);
+    if (!window.pokerLab?.cash) placeHandStart(sub[5]);
     try {
       if (window._handlog) {
         // Sièges (base 1) via l'ordre figé seats[], tournés pour que le joueur
@@ -1051,7 +1061,7 @@ function onEndOfHandShow(sub) {
         S.seatData[pid].money  = cash;
         S.seatData[pid].card1  = c1;
         S.seatData[pid].card2  = c2;
-        S.seatData[pid].action = won ? '🏆 +' + won : '';
+        S.seatData[pid].action = won ? (window.pokerLab?.cash ? '+' : '🏆 +') + won : '';
       }
       // Abattage : cartes révélées + nom de la combinaison. Le label vient
       // de evaluateBestHand (clés hs* déjà traduites dans les 47 langues).
@@ -1077,7 +1087,7 @@ function onEndOfHandShow(sub) {
         // les deux. Ecrite tout de suite, la ligne ne peut pas savoir : le
         // gagnant suivant n'est pas encore arrive.
         const _wonHere = won;
-        _winLines.push(['🏆 ' + window.getPlayerName(pid) + ' +' + _groupThousands(won), false, function(){
+        _winLines.push([(window.pokerLab?.cash ? '' : '🏆 ') + window.getPlayerName(pid) + ' +' + _groupThousands(won), false, function(){
           var top = 0;
           for (var _wi = 0; _wi < winners.length; _wi++) if (winners[_wi].won > top) top = winners[_wi].won;
           return _wonHere >= top ? 'win' : 'win-side';
@@ -1165,7 +1175,7 @@ function onEndOfHandShow(sub) {
     // Animations de fin de main
     var iWon = winners.some(function(w){ return w.pid === S.myId; });
     var bigWin = winners.reduce(function(s,w){ return s + w.won; }, 0) > 500;
-    if (iWon && window._advGet('winner_popup', true)) {
+    if (iWon && !window.pokerLab?.cash && window._advGet('winner_popup', true)) {
       var ov = document.getElementById('g-winner-overlay');
       var cx = ov ? ov.getBoundingClientRect().left + ov.offsetWidth/2 : window.innerWidth/2;
       var cy = ov ? ov.getBoundingClientRect().top  + 80 : window.innerHeight * 0.3;
@@ -1183,7 +1193,7 @@ function onEndOfHandShow(sub) {
       if (p1) p1.classList.remove('pot-huge');
       if (p2) p2.classList.remove('pot-huge');
     }, 800);
-    window.logEliminations();
+    if (!window.pokerLab?.cash) window.logEliminations();
     _snapshotHandResults();
     showWinnerOverlay(winners);
     // « Show » volontaire apres un abattage (GameHandler::onShowdown, branche
@@ -1197,7 +1207,7 @@ function onEndOfHandShow(sub) {
                   && _shSd.active !== false && !_shSd.folded && S.myCards[0] != null;
       if (_shOk && !_shSet.has(S.myId)) _setCanShow(true);
     } catch (_e) {}
-    placeHandEnd();
+    if (!window.pokerLab?.cash) placeHandEnd();
     window.renderGameWaiting(t('nextHand'));   // was a hard-coded French string in every language
     return;
 }
@@ -1208,9 +1218,9 @@ function onEndOfHandHide(sub) {
     const won  = Proto.u32(sub, 3);
     const cash = Proto.u32(sub, 4);
     if (S.seatData[pid]) { S.seatData[pid].money = cash; if(won) S.seatData[pid].action = '+'+won; }
-    placeHandEnd();
+    if (!window.pokerLab?.cash) placeHandEnd();
     // Fin de main sans abattage : un seul gagnant annonce, donc pot principal.
-    if (won > 0) window.logAction('🏆 ' + window.getPlayerName(pid) + ' +' + _groupThousands(won), false, 'win');
+    if (won > 0) window.logAction((window.pokerLab?.cash ? '' : '🏆 ') + window.getPlayerName(pid) + ' +' + _groupThousands(won), false, 'win');
     _logOwnHas();
     try { if (window._handlog) window._handlog.onHandHideEnd({ pid: pid, won: won, round: (typeof S.gameState === 'number' ? S.gameState : undefined), eliminated: _hlEliminatedPids(), gameOverPid: window.pokerLab?.settledWinner() ?? null }); } catch (_e) {}
     try { if (typeof window._hudRefresh === 'function') window._hudRefresh(); } catch (_e) {}
@@ -1234,12 +1244,12 @@ function onEndOfHandHide(sub) {
     S.pot = 0; window.setPot(0);
     window.renderSeats();
     // Détection élimination (stack à 0)
-    for (var _ep of S.seats) {
+    if (!window.pokerLab?.cash) for (var _ep of S.seats) {
       if (_ep !== S.myId && S.seatData[_ep] && S.seatData[_ep].money === 0) {
         setTimeout(function(p){ window.animatePlayerEliminated(p); }, 600, _ep);
       }
     }
-    window.logEliminations();
+    if (!window.pokerLab?.cash) window.logEliminations();
     if (won > 0) { _snapshotHandResults(); showWinnerOverlay([{pid, won, cash, c1:null, c2:null}]); }
     // « Show » volontaire : main terminée SANS abattage → mes cartes
     // n'ont pas été révélées. Réseau seulement (le FakeServer offline

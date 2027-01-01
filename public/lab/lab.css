@@ -811,3 +811,90 @@ dialog .coach-settings {
 .ledger small {
   flex-basis: 100%;
 }
+
+.bankroll {
+  max-width: 760px;
+}
+.bankroll-page nav > a {
+  margin-left: auto;
+}
+.bankroll article,
+#bank-home {
+  margin: 0 0 14px;
+}
+.bankroll form {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  max-width: 440px;
+}
+.bankroll form label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+.bankroll input:not([type=range]),
+.bankroll textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  padding: 9px 12px;
+  border-radius: 9px;
+  font: inherit;
+  color: inherit;
+}
+.bankroll input[type=range] {
+  width: 100%;
+  accent-color: var(--up);
+}
+.bankroll [hidden] {
+  display: none;
+}
+.bankroll .go,
+#bank-current button {
+  justify-self: start;
+}
+#bank-current .go,
+#bank-current button {
+  margin: 10px 8px 0 0;
+}
+#bank-equity,
+#bank-home strong {
+  display: block;
+  font-size: 30px;
+}
+.bank-card {
+  background: #e7f6f0;
+}
+#bank-curve svg {
+  display: block;
+  width: 100%;
+}
+.bank-comparison {
+  display: grid;
+  gap: 10px;
+  margin-top: 15px;
+}
+.bank-history-row {
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+.bank-history-row:first-child {
+  border-top: 0;
+}
+.bank-review {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bank-caution,
+#bank-notice {
+  color: #8c361d;
+}
+#bank-notice:empty {
+  display: none;
+}
+#bank-home {
+  margin-top: 16px;
+}
+#bank-home .go {
+  white-space: nowrap;
+}

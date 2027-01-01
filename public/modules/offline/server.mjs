@@ -86,7 +86,8 @@ export class FakeServer {
       [(c.raiseMode===2)?6:5,0,c.raiseEvery],
       [7,0,c.endRaiseMode||1]];
     if((c.endRaiseMode||1)===2 && c.endRaiseValue>0) f.push([8,0,c.endRaiseValue]);
-    f.push([9,0,5],[10,0,0],[11,0,c.timeout],[12,0,c.smallBlind],[13,0,c.startMoney]);
+    f.push([9,0,c.sitting?c.guiSpeed:5],[10,0,c.sitting?c.delayHands:0],
+      [11,0,c.timeout],[12,0,c.smallBlind],[13,0,c.startMoney]);
     if(c.manualBlinds && c.manualBlinds.length) f.push([14,2,packed(c.manualBlinds)]);
     f.push([15,0,1]);
     return encode(f);
@@ -143,6 +144,7 @@ export class FakeServer {
   }
 
   _onCreate(f){
+    if(this.cfg.sitting) return;
     // Replay / re-création alors qu'une partie tourne déjà : repartir propre
     // (mêmes id de partie, stacks neufs). leaveGame précède normalement, mais
     // on reste défensif pour un restart en place.
@@ -161,6 +163,15 @@ export class FakeServer {
       this.cfg={...this.checkpoint.cfg};
       this.rawGameInfo=null;
       this.players=[this.checkpoint.roster[0]];
+    }
+    const plan = globalThis.pokerLab?.tablePlan?.();
+    if(plan && !this.checkpoint){
+      const cash=plan.kind==='cash';
+      Object.assign(this.cfg, { cash, sitting:plan.id, maxPlayers:plan.players, smallBlind:plan.small_blind,
+        startMoney:cash?plan.stack:plan.first_buy_in, raiseMode:1, raiseEvery:cash?0:8, endRaiseMode:cash?3:1,
+        endRaiseValue:0, manualBlinds:[] });
+      this.rawGameInfo=null;
+      this.players[0].name=plan.hero;
     }
     const info = this.rawGameInfo || this.gameInfo();
     // GameListNew first: the client's JoinGameAck handler reads games[gId]
@@ -182,7 +193,10 @@ export class FakeServer {
     this.players = [me]; this.botCfg = {}; this._used = new Set();
     this.started = false; this.table = null; this.rawGameInfo = null;
   }
-  _onLeave(){ this._closeAndReset(); }
+  _onLeave(){
+    if(this.cfg.sitting && globalThis.pokerLab?.pauseSitting?.()) return;
+    this._closeAndReset();
+  }
 
   // ── Kick a bot (admin action, type 30) ──────────────────────────────────
   // The client sends KickPlayerRequest { gameId, playerId }. We only ever kick
@@ -192,6 +206,7 @@ export class FakeServer {
   // immediate. We always broadcast GamePlayerLeft so the UI drops the seat, and
   // the engine ends the game if only the human remains.
   _onKick(f){
+    if(this.cfg.sitting) return;
     const pid = (f && f[2] && f[2][0]!=null) ? f[2][0] : null;
     if(pid==null || pid===this.meId) return;                  // never the human
     const p = this.players.find(x=>x.id===pid && x.isBot);
@@ -223,6 +238,7 @@ export class FakeServer {
     // selector applies at bot-fill time; fall back to the connect-time value.
     let skill = this.botSkill;
     try { if (typeof localStorage !== 'undefined') { const s = localStorage.getItem('pth_offline_skill'); if (s) skill = s; } } catch (e) {}
+    if(this.cfg.sitting) skill='master';
     if (skill==='master') {
       // Snapshot the table once, even if another tab changes its settings.
       if(!this.masterSeats){
@@ -323,10 +339,11 @@ export class FakeServer {
     this._eggAces = false; this._eggAcesUsed = false;
     this.seatIds = this.players.map(p=>p.id);
     this._send('GameStartInitial',[[1,0,this.gameId],[2,0,this.seatIds[0]],[3,2,packed(this.seatIds)]]);
-    const ps = this.players.map(p=>({ id:p.id, name:p.name, isBot:p.isBot, stack:this.cfg.startMoney }));
+    const ps = this.players.map(p=>({ id:p.id, name:p.name, isBot:p.isBot,
+      stack:this.cfg.cash && p.isBot ? 300*this.cfg.smallBlind : this.cfg.startMoney }));
     this.table = new OfflineTable({ players:ps, smallBlind:this.cfg.smallBlind, raiseEvery:this.cfg.raiseEvery,
       raiseMode:this.cfg.raiseMode, endRaiseMode:this.cfg.endRaiseMode, endRaiseValue:this.cfg.endRaiseValue,
-      manualBlinds:this.cfg.manualBlinds,
+      manualBlinds:this.cfg.manualBlinds, cash:this.cfg.cash,
       rng:this.rng, gameId:this.gameId, onEvent:(ev)=>this._onEngine(ev) });
     // Succès (mode entraînement, bots uniquement). Désactivable via l'option
     // avancée 'pth_ach_enabled' ; onUnlock émet un event global que l'UI Trophées
@@ -337,7 +354,7 @@ export class FakeServer {
     try {
       let en = true;
       try { if (typeof localStorage !== 'undefined' && localStorage.getItem('pth_ach_enabled') === '0') en = false; } catch (e) {}
-      if (en) this._ach = createAchievements({ onUnlock: a => {
+      if (en && !this.cfg.cash) this._ach = createAchievements({ onUnlock: a => {
         try { if (typeof window !== 'undefined' && window.dispatchEvent) window.dispatchEvent(new CustomEvent('pth-achievement', { detail: a })); } catch (e) {}
       } });
     } catch (e) { this._ach = null; }
@@ -543,7 +560,11 @@ export class FakeServer {
     let a, amt;
     if(action===NPA.fold) a=ACT.FOLD;
     else if(action===NPA.check||action===NPA.call) a=ACT.CALL;
-    else { a=ACT.RAISE; amt=relBet; }
+    else {
+      a=ACT.RAISE; amt=relBet;
+      // myRelativeBet is the chips paid now. The table takes a street total.
+      amt+=this.table.h?.streetCommit[this.meId] || 0;
+    }
     // Ton agression notable -> un bot encore en jeu te jauge (👀😬).
     if(a===ACT.RAISE && this.table.h){
       var _bb=this.table.bb || (this.cfg.smallBlind*2) || 20;
@@ -597,6 +618,9 @@ export class FakeServer {
         const spec=[[1,0,G],[2,2, encode([[1,0,hole[0]],[2,0,hole[1]]])],[4,0,ev.sb]];
         ev.seats.forEach(()=>spec.push([5,0,0]));
         spec.push([6,0,ev.dealerId]);
+        // Local cash extension: pre-blind stacks in the first public message.
+        if(this.cfg.cash) for(const [id,stack] of ev.startStacks)
+          spec.push([100,2,encode([[1,0,id],[2,0,stack]])]);
         this._send('HandStart', spec); break;
       }
       // Posted blinds, announced the way the official server announces them:
@@ -688,7 +712,11 @@ export class FakeServer {
         var _dh=Math.max((this._sdPause||96)*this._g(), Math.min(4000, (this.cfg.delayHands||2)*380)); var _o=_dh + this._roAcc; this._roAcc = 0;
         this._pausedAt = Date.now() + _o;      // when a pause becomes effective: the hand is still being shown
         var _tbN=this.table;
-        var _next=()=>{ if(!this.stopped && this.table && this.table===_tbN){ this._applyKicks(); this.table.nextHand(); } };
+        var _next=()=>{ if(!this.stopped && this.table && this.table===_tbN){
+          this._applyKicks();
+          if(this.cfg.cash) globalThis.pokerLab?.beforeCashHand?.(this);
+          this.table.nextHand();
+        } };
         // Pause entre les mains : on retient la continuation au lieu de la
         // programmer — la reprise vient de resumeNextHand() (bouton Continuer
         // de la fenêtre du gagnant ou bouton « Main suivante »). Le temps

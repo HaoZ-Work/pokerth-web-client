@@ -15,8 +15,8 @@ const shot = async (n) => {
 };
 try {
   await p.goto(url);
-  await p.locator('header a.go').click();
-  await p.locator('#nick').fill('BrowserTest');
+  await p.locator('#free-practice').click();
+  await p.locator('#nick').fill('PokerLab-QA');
   await p.waitForTimeout(2400);
   await shot('signin');
   await p.locator('button[onclick="App.connect()"]').click();
@@ -36,6 +36,8 @@ try {
   }
   const queued = await p.evaluate(() => Object.keys(localStorage).find((k) => k.startsWith('lab.pending.')));
   assert.ok(queued, 'offline hand queued');
+  const sid = await p.evaluate(() => window._handlog.sessionId);
+  const game = await p.evaluate(() => window._handlog._curGame.uniqueGameID);
   const file = p.waitForEvent('download', { timeout: 12000 });
   await p.evaluate(() => window._exportPdb('session'));
   const download = await file;
@@ -46,8 +48,7 @@ try {
   await p.goto(url);
   await response;
   await p.waitForFunction(() => !Object.keys(localStorage).some((k) => k.startsWith('lab.pending.')));
-  await p.reload();
-  await p.locator('#hero').selectOption({ label: 'BrowserTest' });
+  await p.goto(url + '/?' + new URLSearchParams({ session: sid, game }));
   await p.locator('.entry').first().click();
   await p.locator('#record h3').first().waitFor();
   assert.match(await p.locator('#record').innerText(), /机器人配置/);

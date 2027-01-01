@@ -6,6 +6,7 @@
  * transport-agnostic: it emits abstract events via onEvent(ev) and receives
  * decisions via act(playerId, action, amount). A separate adapter maps these
  * to the PokerTH protobuf messages the existing UI already understands.
+ * Cash tables keep fixed blinds and seats, with explicit hero rebuys.
  *
  * Card encoding matches the client (pokerth.js): 0..51, rank = n%13
  * (0=2 … 12=A), suit = floor(n/13).  Actions: 0=fold 1=check/call 2=(bet/raise)
@@ -64,6 +65,7 @@ export class OfflineTable {
   constructor(opts){
     // Use the caller's objects directly (live references) — augment, don't clone.
     this.players = opts.players;
+    if (opts.cash) this.cash = true;
     this.players.forEach(p=>{ p.isBot=!!p.isBot; if(p.in===undefined) p.in=true; });
     // Session-local public counts. No hole cards or bot configuration.
     this.observations = Object.fromEntries(this.players.map(p=>[p.id,
@@ -118,11 +120,21 @@ export class OfflineTable {
     return Math.max(base, sb);
   }
 
+  rebuy(amount){
+    const hero = this.players.find(p=>!p.isBot);
+    if (!this.cash || !hero || this.h?._pendingId != null || !Number.isSafeInteger(amount) || amount<=0 ||
+        !Number.isSafeInteger(hero.stack+amount)) return false;
+    hero.stack+=amount;
+    return true;
+  }
+
   nextHand(){
     const live = this.players.filter(p=>p.in);
+    if (this.cash && (live.length<=1 || live.some(p=>!p.isBot && !p.stack))) return;
     if (live.length<=1){ this.onEvent({type:'gameOver', winnerId: live[0] && live[0].id}); return; }
     this.handNum++;
-    if (this.raiseMode === 2) {                       // rise every N minutes of wall-clock
+    if (this.cash) this.level=0;
+    else if (this.raiseMode === 2) {                       // rise every N minutes of wall-clock
       const mins = Math.max(0, (this.now() - this.t0) / 60000);
       this.level = this.raiseEvery > 0 ? Math.floor(mins / this.raiseEvery) : 0;
     } else {                                          // rise every N hands
@@ -130,6 +142,7 @@ export class OfflineTable {
     }
     const sb = this._sbForLevel(this.level); const bb = sb*2;
     this.sb=sb; this.bb=bb;
+    if (this.cash) for(const p of live) if(p.isBot) p.stack=Math.max(p.stack,150*bb);
     // advance button to next live player
     do { this.button=(this.button+1)%this.players.length; } while(!this.players[this.button].in);
     // Exception rule (upstream b6f5f7c, fixes pokerth#541): nobody posts the big
@@ -163,7 +176,8 @@ export class OfflineTable {
     this._post(bbP, Math.min(bb, bbP.stack));
     this.h.currentBet = bb; this.h.minRaise = bb;
     this.onEvent({ type:'handStart', handNum:this.handNum, sb, bb, dealerId:order[0].id,
-      seats: order.map(p=>({id:p.id, stack:p.stack})), holeByPlayer: this.h.hole, sbId:sbP.id, bbId:bbP.id, level:this.level });
+      seats: order.map(p=>({id:p.id, stack:p.stack})),
+      ...(this.cash ? { startStacks: order.map(p=>[p.id,p.stack+this.h.committed[p.id]]) } : {}), holeByPlayer: this.h.hole, sbId:sbP.id, bbId:bbP.id, level:this.level });
     // Posted blinds are real money on the table, and a real PokerTH server says
     // so: it emits a PlayersActionDone carrying netActionNone (0) for the small
     // blind and then the big blind, which is how the client learns the current
@@ -246,7 +260,7 @@ export class OfflineTable {
     const deadMoney=legal.pot-invested-opponents.reduce((sum,q)=>sum+q.committed,0);
     const publicStats=Object.fromEntries(opponents.map(q=>[q.id,{...this.observations[q.id]}]));
     const publicLine=this.h.history.map(item=>({...item}));
-    this.onEvent({ type:'turn', opponents,invested,deadMoney,publicStats,publicLine, playerId:p.id, isBot:p.isBot, gameState:this.h.street, legal,
+    this.onEvent({ type:'turn', ...(this.cash ? {cash:true} : {}), opponents,invested,deadMoney,publicStats,publicLine, playerId:p.id, isBot:p.isBot, gameState:this.h.street, legal,
       board:this.h.board.slice(), hole:this.h.hole[p.id].slice(), stack:p.stack,
       numActive, numPlayers: order.length, posFromButton,
       stackBB: this.bb>0 ? p.stack/this.bb : 0,
@@ -423,6 +437,7 @@ export class OfflineTable {
       if(a.cards>0){o.post++;if(a.kind==='bet')o.bets++;}
     }
     if(this.h) this.h._pendingId = null;   // close the turn: late timeout acts become no-ops
+    if(this.cash){ this.onEvent({type:'handComplete'}); return; }
     const busted=this.players.filter(p=>p.in && p.stack<=0);
     busted.forEach(p=>{ p.in=false; this.onEvent({type:'eliminated', playerId:p.id}); });
     const live=this.players.filter(p=>p.in);

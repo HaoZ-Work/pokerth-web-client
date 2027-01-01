@@ -1,3 +1,4 @@
+window.pokerLabPlay = new URLSearchParams(location.search);
 try {
   if (!['expert', 'master'].includes(localStorage.getItem('pth_offline_skill')))
     localStorage.setItem('pth_offline_skill', 'master');

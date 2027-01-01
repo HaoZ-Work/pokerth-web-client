@@ -140,22 +140,61 @@ export function summarize(r) {
 
 export async function insertHands(pool, rows) {
   if (!Array.isArray(rows) || !rows.length || rows.length > 100) throw new Error('invalid batch');
-  const batch = rows.map(summarize);
+  const batch = rows.map((row) => {
+    const sitting = row.source === 'live' ? row.meta?.sitting : undefined;
+    if (sitting !== undefined && (!Number.isSafeInteger(sitting) || sitting < 1)) throw Error('invalid sitting');
+    return { values: summarize(row), sitting, hand: row.hand, meta: row.meta };
+  });
+  const ids = [...new Set(batch.flatMap(({ sitting }) => sitting === undefined ? [] : [sitting]))];
   const client = await pool.connect();
   let added = 0;
   try {
     await client.query('BEGIN');
-    for (const v of batch) {
-      // Never replace a live engine observation with a log re-import.
+    const sittings = new Map();
+    if (ids.length) {
+      // The same parent lock serializes archive, buy-ins and closure.
+      await client.query(`SELECT id FROM bankroll WHERE id IN
+        (SELECT bankroll_id FROM sitting WHERE id=ANY($1::bigint[])) ORDER BY id FOR UPDATE`, [ids]);
+      const { rows } = await client.query(`SELECT s.*,b.hero FROM sitting s JOIN bankroll b ON b.id=s.bankroll_id
+        WHERE s.id=ANY($1::bigint[])`, [ids]);
+      for (const s of rows) sittings.set(Number(s.id), s);
+    }
+    for (const { values, sitting, hand, meta } of batch) {
+      const accountHand = sitting !== undefined;
+      const s = sittings.get(sitting);
+      if (accountHand && (!s || s.hero !== values[5])) throw Error('invalid sitting');
+      if (s) {
+        const seats = values[6];
+        const before = hand.Seat_1_Cash;
+        const others = Array.from({ length: 9 }, (_, i) => hand['Seat_' + (i + 2) + '_Cash'] ?? 0);
+        const net = values[9];
+        if (!Number.isSafeInteger(meta.net) || net < -before ||
+            others.some((n) => !Number.isSafeInteger(n) || n < 0) ||
+            net > others.reduce((sum, n) => sum + n, 0) ||
+            (meta.endStack !== undefined && meta.endStack !== before + net) ||
+            (s.kind === 'cash' && (values[8] !== 2 * s.small_blind || seats !== s.players)))
+          throw Error('invalid account hand');
+      }
+      if (s?.kind === 'cash') values[17] = null;
+      if (s?.kind === 'sng' && values[17] !== null &&
+        (!Number.isInteger(values[17]) || values[17] < 1 || values[17] > s.players)) throw Error('invalid place');
+      // Keep the first archive record, including when a checkpoint is replayed.
       const result = await client.query(
         `INSERT INTO training_hand
         (session_key,game_no,hand_no,played_at,source,hero,players,position,big_blind,
-         net,vpip,pfr,won,showdown,raises,calls,all_in,place,record)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
-        ON CONFLICT (session_key,game_no,hand_no) DO NOTHING`,
-        v,
+         net,vpip,pfr,won,showdown,raises,calls,all_in,place,record${accountHand ? ',sitting_id' : ''})
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19${accountHand ? ',$20' : ''})
+        ON CONFLICT DO NOTHING`,
+        accountHand ? [...values, sitting] : values,
       );
       added += result.rowCount;
+      if (result.rowCount && s?.kind === 'sng' && values[17] !== null && !s.closed_at) {
+        const place = values[17];
+        const prize = s.players * 30 * ([0, 50, 30, 20][place] ?? 0);
+        await client.query(`UPDATE sitting SET closed_at=now(),close_reason='finished',prize=$2,place=$3
+          WHERE id=$1 AND closed_at IS NULL`, [sitting, prize, place]);
+        s.closed_at = true;
+      }
     }
     await client.query('COMMIT');
     return added;

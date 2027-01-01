@@ -185,36 +185,49 @@ export function score(rows, guesses) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = process.argv[2],
     code = process.argv[3];
+  const cash = process.argv.includes('--cash');
   const cases = JSON.parse(fs.readFileSync(root + '/cases.json'));
   const ids = JSON.parse(fs.readFileSync(root + '/ids.json'));
-  const guesses = [],
-    raw = [];
-  for (const { label, ...sample } of cases) {
-    let state = (sample.id + 1) * 121;
-    const rng = () => {
-      state ^= state << 13;
-      state ^= state >>> 17;
-      state ^= state << 5;
-      return (state >>> 0) / 4294967296;
+  const run = (cashPolicy) => {
+    const guesses = [], raw = [];
+    for (const { label, ...sample } of cases) {
+      let state = (sample.id + 1) * 121;
+      const rng = () => {
+        state ^= state << 13;
+        state ^= state >>> 17;
+        state ^= state << 5;
+        return (state >>> 0) / 4294967296;
+      };
+      const ctx = context(sample);
+      if (cashPolicy) ctx.cash = true;
+      const bot =
+        code === 'expert' ? { skill: 'expert', aggr: 0.65, rng } : { skill: 'master', arch: code, rng };
+      if (code !== 'expert') assert(styles[code]);
+      const d = decide(ctx, bot);
+      raw.push(d.action);
+      guesses.push(project(d, sample.options));
+    }
+    const data = {
+      code,
+      full: score(cases, guesses),
+      blind: score(
+        ids.map((i) => cases[i]),
+        ids.map((i) => guesses[i]),
+      ),
+      raw,
+      guesses,
     };
-    const ctx = context(sample);
-    const bot =
-      code === 'expert' ? { skill: 'expert', aggr: 0.65, rng } : { skill: 'master', arch: code, rng };
-    if (code !== 'expert') assert(styles[code]);
-    const d = decide(ctx, bot);
-    raw.push(d.action);
-    guesses.push(project(d, sample.options));
-  }
-  const data = {
-    code,
-    full: score(cases, guesses),
-    blind: score(
-      ids.map((i) => cases[i]),
-      ids.map((i) => guesses[i]),
-    ),
-    raw,
-    guesses,
+    fs.writeFileSync(root + '/' + code + (cashPolicy ? '-cash' : '') + '.local', JSON.stringify(data));
+    console.log(code, cashPolicy ? 'cash' : 'classic', data.full, data.blind);
+    return data.full;
   };
-  fs.writeFileSync(root + '/' + code + '.local', JSON.stringify(data));
-  console.log(code, data.full, data.blind);
+  const classic = run(false);
+  if (cash) {
+    const candidate = run(true);
+    console.table(Object.fromEntries(['total', ...streets].map((name, i) => {
+      const now = i ? candidate.streets[i - 1] : candidate.total;
+      const before = i ? classic.streets[i - 1] : classic.total;
+      return [name, { samples: now[0], classic: before[2], cash: now[2], delta: now[2] - before[2] }];
+    })));
+  }
 }

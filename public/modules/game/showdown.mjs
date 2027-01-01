@@ -22,6 +22,7 @@ import { _avatarChipHtml } from '../ui/player-popup.mjs';
 // Sièges dont le stack est tombé à 0 (éliminés) — pour handlog 'sits out'.
 function _hlEliminatedPids() {
   var out = [];
+  if (window.pokerLab?.cash) return out;
   try {
     for (var _i = 0; _i < S.seats.length; _i++) {
       var _p = S.seats[_i], _sd = S.seatData[_p];

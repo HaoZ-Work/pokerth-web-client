@@ -7,6 +7,7 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import pg from 'pg';
 import { insertHands } from './hands.mjs';
+import { getBankroll, mutateBankroll } from './bankroll.mjs';
 
 const port = Number(process.env.LAB_PORT || 8786);
 if (process.env.LAB_TEST_DB && (process.env.LAB_TEST_DB !== 'poker_lab_test' || process.env.LAB_TAILNET))
@@ -130,6 +131,23 @@ async function serve(req, res) {
       return send({ error: 'coach_unavailable' }, 503);
     }
   }
+  if (req.method === 'POST' && /^\/api\/bankroll(?:\/close|\/sittings(?:\/\d+\/(?:start|buys|close))?)?$/.test(p)) {
+    if (req.headers.origin !== 'http://' + host || req.headers['content-type'] !== 'application/json')
+      return send({}, 403);
+    const chunks = [];
+    let size = 0;
+    for await (const b of req) {
+      if ((size += b.length) > 16384) return send({}, 413);
+      chunks.push(b);
+    }
+    try {
+      return send(await mutateBankroll(pool, p, JSON.parse(Buffer.concat(chunks).toString())));
+    } catch (e) {
+      if (e instanceof SyntaxError) return send({ error: 'invalid' }, 400);
+      if (e.status) return send({ error: e.message }, e.status);
+      throw e;
+    }
+  }
   if (req.method === 'POST' && p === '/api/hands') {
     if (req.headers.origin !== 'http://' + host || req.headers['content-type'] !== 'application/json')
       return send({}, 403);
@@ -151,6 +169,16 @@ async function serve(req, res) {
     await pool.query('SELECT 1');
     return send({ ok: true });
   }
+  if (p === '/api/bankroll') {
+    try {
+      const id = url.searchParams.get('sitting');
+      if (id !== null && !/^\d+$/.test(id)) return send({ error: 'invalid' }, 400);
+      return send(await getBankroll(pool, url.searchParams.get('hero'), id === null ? null : Number(id)));
+    } catch (e) {
+      if (e.status) return send({ error: e.message }, e.status);
+      throw e;
+    }
+  }
   if (p === '/api/archive') {
     const sid = url.searchParams.get('session'),
       game = Number(url.searchParams.get('game'));
@@ -165,11 +193,12 @@ async function serve(req, res) {
   }
   if (p === '/api/overview') {
     const data =
-      await pool.query(`SELECT id,session_key AS sid,game_no AS game,hand_no AS num,played_at AS at,
-      source,hero,players AS n,position AS pos,big_blind AS bb,net::float8, vpip,pfr,won,showdown AS sd,
-      raises,calls,all_in,place,record->'hand'->'Seat_1_Card_1' AS a,record->'hand'->'Seat_1_Card_2' AS b,
-      record->'hand'->'Seat_1_Cash' AS stack, record->'meta'->>'skill' AS skill,record->'meta'->>'finish' AS finish
-      FROM training_hand ORDER BY played_at,session_key,game_no,hand_no`);
+      await pool.query(`SELECT h.id,session_key AS sid,game_no AS game,hand_no AS num,played_at AS at,
+      source,hero,h.players AS n,position AS pos,big_blind AS bb,net::float8, vpip,pfr,won,showdown AS sd,
+      raises,calls,all_in,h.place,record->'hand'->'Seat_1_Card_1' AS a,record->'hand'->'Seat_1_Card_2' AS b,
+      record->'hand'->'Seat_1_Cash' AS stack, record->'meta'->>'skill' AS skill,record->'meta'->>'finish' AS finish,
+      sitting_id,COALESCE(s.kind,'free') AS mode
+      FROM training_hand h LEFT JOIN sitting s ON s.id=h.sitting_id ORDER BY played_at,session_key,game_no,hand_no`);
     return send(data.rows);
   }
   if (/^\/api\/hands\/\d+$/.test(p)) {
@@ -178,7 +207,8 @@ async function serve(req, res) {
   }
   if (p === '/app-config') return send({ modes: { offline: true, pokerthnet: false, lan: false } });
   if (p === '/play' && url.searchParams.get('go') !== 'train') {
-    res.writeHead(302, { Location: '/play?go=train' });
+    url.searchParams.set('go', 'train');
+    res.writeHead(302, { Location: '/play?' + url.searchParams });
     return res.end();
   }
   if (p === '/play' || p === '/pokerth-client.html') {

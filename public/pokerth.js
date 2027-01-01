@@ -6972,7 +6972,7 @@ const App = (() => {
           var _isOff2 = !!(_smEl && _smEl.value === 'offline');
           // Pseudo PARTAGÉ (pth_nick) pour tous les modes SAUF l'invité
           // pokerth.net, qui garde sa clé pth_guest_name dédiée.
-          if ((_isOff2 || (lm2 && lm2.value !== 'guest')) && window._pthNick) {
+          if (!window.pokerLab?.tablePlan?.() && (_isOff2 || (lm2 && lm2.value !== 'guest')) && window._pthNick) {
             window._pthNick.set(nickVal);
           }
         }
@@ -7514,6 +7514,7 @@ const App = (() => {
       } catch (e) {}
     },
     disconnect() {
+      if (window.pokerLab?.pauseSitting?.()) return;
       // A pending table invitation is declined while the socket is still open
       // (parity upstream 52661f2), then the banner goes with the session.
       try { window._inviteDrop && window._inviteDrop(true); } catch (e) {}
@@ -7792,6 +7793,7 @@ const App = (() => {
     },
 
     closeTable() {
+      if (window.pokerLab?.pauseSitting?.()) return;
       // Admin closes table: send leave, server closes game for all
       if (S.ws && S.gId) { try { send(MSG.buildLeaveGame(S.gId)); } catch(e) {} }
       S._pendingRejoin = 0; S._rejoinNickRetries = 0;
@@ -8000,6 +8002,7 @@ const App = (() => {
     },
 
     leaveGame() {
+      if (window.pokerLab?.pauseSitting?.()) return;
       // Annuler tout auto-retour programmé + masquer le dot de ping + Show
       try { clearTimeout(window._autoLeaveTimer); } catch (e) {}
       try { _setCanShow(false); } catch (e) {}
@@ -8934,7 +8937,7 @@ const App = (() => {
       // création et on démarre immédiatement avec les derniers réglages
       // sauvegardés (« sonst mit gespeicherten Werten starten »), bots inclus
       // via le hook _offlineAutoReplay → startWithBots() au JoinGameAck.
-      if (window._offlineMode && !_advGet('create_dialog', true)) {
+      if (window._offlineMode && !window.pokerLab?.tablePlan?.() && !_advGet('create_dialog', true)) {
         try {
           this._applyCreateFormDefaults(true);   // baseline + derniers réglages utilisés
           window._offlineAutoReplay = true;
@@ -9711,7 +9714,7 @@ const App = (() => {
       //      _freeGameName shifts a name still open in the lobby). It is now
       //      saved AS TYPED (rawName).
       try {
-        localStorage.setItem('pth_last_create', JSON.stringify({
+        if (!window.pokerLab?.tablePlan?.()) localStorage.setItem('pth_last_create', JSON.stringify({
           // Un nom AUTO (pré-rempli : défaut du mode, nom admin) n'est pas un
           // choix du joueur — on enregistre '' pour laisser les préférences
           // s'appliquer à la prochaine ouverture. Un nom tapé est conservé.

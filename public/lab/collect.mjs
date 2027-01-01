@@ -23,6 +23,18 @@ function status(n) {
   }
 }
 window.pokerLab = {
+  tablePlan: checkpoint.tablePlan,
+  pauseSitting: checkpoint.pauseSitting,
+  closeSitting: checkpoint.finished,
+  get cash() { return checkpoint.tablePlan()?.kind === 'cash'; },
+  cashContext: () => ({ meta, account: checkpoint.accountState(), server: checkpoint.server() }),
+  beforeCashHand(server) {
+    if (server.cashNextStack != null) {
+      const amount = server.cashNextStack - server._stackOf(server.meId);
+      if (amount > 0) server.table.rebuy(amount);
+      delete server.cashNextStack;
+    }
+  },
   handTime: () => meta?.started || Date.now(),
   finalPlace: () => meta?.place,
   pause: checkpoint.pause,
@@ -42,11 +54,15 @@ window.pokerLab = {
           return { name, skill, arch, prior: { hands, entered, raises } };
         });
       const levels = new Set(bots.map((b) => b.skill));
+      const accountMeta = server.cfg.sitting ? { sitting: server.cfg.sitting } : {};
+      if (server.cfg.cash) Object.assign(accountMeta, { cash: true, sittingNet: meta?.sittingNet ?? 0,
+        stopReached: meta?.stopReached ?? false });
       meta = {
+        ...accountMeta,
         started: new Date().toISOString(),
         bots,
         decisions: [],
-        policy: levels.has('master') ? 'master-v1' : levels.has('expert') ? 'expert-v1' : 'classic',
+        policy: server.cfg.cash ? 'master-cash-v1' : levels.has('master') ? 'master-v1' : levels.has('expert') ? 'expert-v1' : 'classic',
         startMoney: server.cfg.startMoney,
         raiseEvery: server.cfg.raiseEvery,
         raiseMode: server.cfg.raiseMode,
@@ -69,19 +85,33 @@ window.pokerLab = {
       meta.net = end - meta.stack;
       meta.ended = new Date().toISOString();
       meta.endStack = end;
-      const remaining = server.table.players.filter((p) => p.stack > 0);
-      const left = remaining.length;
-      meta.winnerId = left === 1 ? remaining[0].id : null;
-      const t = server.table;
-      const initial = (p) =>
-        p.stack + (t.h.committed[p.id] || 0) - (t.h.results?.find((r) => r.playerId === p.id)?.won || 0);
-      const above = t.players.filter((p) => p.stack === 0 && initial(p) > meta.stack).length;
-      meta.place = !end ? left + above + 1 : left === 1 ? 1 : null;
+      if (server.cfg.cash) {
+        meta.sittingNet += meta.net;
+        meta.stopReached ||= meta.sittingNet <= -checkpoint.tablePlan().stop_loss;
+      } else {
+        const remaining = server.table.players.filter((p) => p.stack > 0);
+        const left = remaining.length;
+        meta.winnerId = left === 1 ? remaining[0].id : null;
+        const t = server.table;
+        const initial = (p) =>
+          p.stack + (t.h.committed[p.id] || 0) - (t.h.results?.find((r) => r.playerId === p.id)?.won || 0);
+        const above = t.players.filter((p) => p.stack === 0 && initial(p) > meta.stack).length;
+        meta.place = !end ? left + above + 1 : left === 1 ? 1 : null;
+      }
     }
     checkpoint.recordEvent(server, ev, meta);
   },
   checkArchive(el) {
     checkpoint.finished();
+    const back = el.querySelector('.eg-actions');
+    const plan = checkpoint.tablePlan();
+    if (plan) {
+      const link = document.createElement('a');
+      link.className = 'archive-status';
+      link.href = '/lab/bankroll.html?' + new URLSearchParams({ hero: plan.hero });
+      link.textContent = '返回训练账户';
+      back.before(link);
+    }
     const rec = window._handlog;
     const link = document.createElement('a');
     link.className = 'archive-status';

@@ -1,7 +1,8 @@
 import { historyRows, rankText } from './settlement.mjs';
 import { renderTrend } from './trend.mjs';
 import { coaching, sessionCoach } from './coach.mjs';
-import { displaySaves } from './saves.mjs';
+import { accountPage, displaySaves } from './saves.mjs';
+import { bankrollRequest } from './bankroll-api.mjs';
 displaySaves();
 window.addEventListener('pageshow', displaySaves);
 import { styles } from '../modules/offline/master.mjs';
@@ -65,16 +66,39 @@ function options(id, values) {
   if (values.has(value)) node.value = value;
 }
 let incoming = new URLSearchParams(location.search);
+let sittingFilter;
+async function homeBankroll() {
+  try {
+    const { hero, account, equity, drawdown, drawdownPct, sitting } = await bankrollRequest();
+    $('bank-home-link').href = accountPage(hero);
+    if (!account) return;
+    $('bank-home-equity').textContent = equity.toLocaleString('zh-CN');
+    $('bank-home-summary').textContent = '回撤 ' + drawdown.toLocaleString('zh-CN') + '（' +
+      (100 * drawdownPct).toFixed(1) + '%） · ' + (sitting
+        ? (sitting.kind === 'cash' ? '现金桌' : '锦标赛') + '进行中 · ' + sitting.hands + ' 手'
+        : '暂无进行中的牌桌');
+  } catch {
+    $('bank-home-summary').textContent = '暂时无法读取账户';
+  }
+}
 async function load() {
   try {
     await drain((n) => {
       if (n) notice('仍有未同步的牌局，请保持网络连接后刷新。');
     });
+    homeBankroll();
     const result = await fetch('/api/overview');
     if (!result.ok) throw Error();
     rows = await result.json();
     $('status').textContent = '● 已连接';
     options('hero', new Map(rows.map((r) => [r.hero, r.hero])));
+    if (incoming?.has('mode')) $('mode').value = incoming.get('mode');
+    if (incoming?.has('sitting')) {
+      sittingFilter = incoming.get('sitting');
+      const match = rows.find((r) => r.sitting_id === sittingFilter);
+      if (match) $('hero').value = match.hero;
+      incoming = null;
+    }
     if (incoming?.has('hand')) {
       const row = rows.find((x) => x.id === incoming.get('hand'));
       incoming = null;
@@ -109,13 +133,16 @@ async function load() {
 }
 // The end-to-end verification seat stays accessible without skewing personal results.
 const includePlayer = (r) => ($('hero').value ? $('hero').value === r.hero : r.hero !== 'PokerLab-QA');
+const includeMode = (r) => (!$('mode').value || $('mode').value === r.mode) &&
+  (!sittingFilter || r.sitting_id === sittingFilter);
 const includeSkill = (r) => !$('level').value || $('level').value === (r.skill || 'unknown');
 function updateGames() {
   const games = new Map();
   for (const r of rows) {
-    if (!includePlayer(r) || !includeSkill(r) || ($('origin').value && $('origin').value !== r.source))
+    if (!includePlayer(r) || !includeSkill(r) || !includeMode(r) || ($('origin').value && $('origin').value !== r.source))
       continue;
-    if (!games.has(key(r))) games.set(key(r), date(r.at) + ' · ' + r.hero + ' · 第 ' + r.game + ' 场');
+    const mode = { cash: '现金桌', sng: '锦标赛' }[r.mode];
+    if (!games.has(key(r))) games.set(key(r), date(r.at) + ' · ' + r.hero + ' · ' + (mode ?? '第 ' + r.game + ' 场'));
   }
   options('game', new Map([...games].reverse()));
   render();
@@ -127,6 +154,7 @@ function render() {
     (r) =>
       includePlayer(r) &&
       includeSkill(r) &&
+      includeMode(r) &&
       (!$('game').value || $('game').value === key(r)) &&
       (!$('origin').value || $('origin').value === r.source) &&
       (!n || (n === 6 ? r.n >= 6 : n === 3 ? r.n >= 3 && r.n <= 5 : r.n === 2)),
@@ -145,7 +173,7 @@ function render() {
   sessionCoach($('session-coach'), $('game').value ? results.at(-1) : null);
   // Only rank tournaments that actually started with at least four seats.
   // Never treat a game abandoned before a placing as a top-three finish.
-  const starts = new Map(rows.filter((r) => games.has(key(r)) && r.num === 1).map((r) => [key(r), r.n]));
+  const starts = new Map(rows.filter((r) => games.has(key(r)) && r.mode !== 'cash' && r.num === 1).map((r) => [key(r), r.n]));
   const ranked = results.filter((r) => starts.get(key(r)) >= 4);
   const possible = [...starts.values()].filter((n) => n >= 4).length;
   $('finishes').hidden = !possible;
@@ -398,9 +426,8 @@ async function inspect(id) {
           '<div class="ledger"><strong>' +
             esc(who) +
             (row.hero ? '（你）' : '') +
-            ' · 筹码第 ' +
-            row.rank +
-            ' 名</strong><b class="' +
+            (r.mode === 'cash' ? ' · 筹码 ' + row.stack : ' · 筹码第 ' + row.rank + ' 名') +
+            '</strong><b class="' +
             tone(row.net) +
             '">' +
             row.payout +
@@ -598,7 +625,10 @@ $('refresh').onclick = () => {
   notice('');
   load();
 };
-for (const id of ['hero', 'origin', 'level']) $(id).onchange = updateGames;
+for (const id of ['hero', 'origin', 'level', 'mode']) $(id).onchange = () => {
+  sittingFilter = null;
+  updateGames();
+};
 for (const id of ['size', 'game']) $(id).onchange = render;
 $('next').onclick = () => {
   page++;

@@ -5,21 +5,27 @@ export const saveKey = (sid, game) => prefix + sid + '.' + game;
 export function getSave(id) {
   try {
     const s = JSON.parse(localStorage.getItem(prefix + id));
-    return s?.v === 1 && s.sid + '.' + s.game === id ? s : null;
+    return s?.v === 1 && s.sid + '.' + s.game === id && s.cfg && s.roster?.length >= 2 &&
+      s.table?.h && s.event && s.meta && Array.isArray(s.log) ? s : null;
   } catch {
     return null;
   }
 }
+function allSaves() {
+  try {
+    return Object.keys(localStorage).filter((k) => k.startsWith(prefix))
+      .map((k) => getSave(k.slice(prefix.length))).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+export const sittingSave = (id) => allSaves().find((s) => s.cfg.sitting === id);
+export const playSitting = (id) => '/play?go=train&sitting=' + id;
+export const accountPage = (hero) => '/lab/bankroll.html' + (hero ? '?' + new URLSearchParams({ hero }) : '');
 export function displaySaves() {
   const target = document.getElementById('saves');
   if (!target) return;
-  let saves = [];
-  try {
-    saves = Object.keys(localStorage)
-      .filter((k) => k.startsWith(prefix))
-      .map((k) => getSave(k.slice(prefix.length)))
-      .filter(Boolean);
-  } catch {}
+  const saves = allSaves();
   target.hidden = !saves.length;
   target.replaceChildren();
   for (const s of saves.sort((a, b) => b.updated - a.updated)) {
@@ -39,7 +45,7 @@ export function displaySaves() {
     copy.append(title, detail);
     const link = document.createElement('a');
     link.className = 'go';
-    link.href = '/play?go=train&resume=' + encodeURIComponent(s.sid + '.' + s.game);
+    link.href = s.cfg.sitting ? playSitting(s.cfg.sitting) : '/play?go=train&resume=' + encodeURIComponent(s.sid + '.' + s.game);
     link.textContent = '继续牌局 →';
     const dismiss = document.createElement('button');
     dismiss.className = 'forget-save';
@@ -51,7 +57,8 @@ export function displaySaves() {
         displaySaves();
       }
     };
-    row.append(copy, link, dismiss);
+    row.append(copy, link);
+    if (!s.cfg.sitting) row.append(dismiss);
     target.append(row);
   }
 }

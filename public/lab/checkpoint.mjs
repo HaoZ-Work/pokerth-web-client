@@ -1,4 +1,6 @@
-import { getSave, saveKey } from './saves.mjs';
+import { accountPage, getSave, playSitting, saveKey, sittingSave } from './saves.mjs';
+import { bankrollRequest } from './bankroll-api.mjs';
+import { holdSitting } from './sitting-lock.mjs';
 
 let current,
   log = [],
@@ -24,8 +26,21 @@ const replayable = [
   'endOfHandHide',
   'showdown',
 ];
-const resumeId = new URLSearchParams(location.search).get('resume');
+const params = window.pokerLabPlay ?? new URLSearchParams(location.search);
+const resumeId = params.get('resume');
 let request = resumeId ? getSave(resumeId) : null;
+const sittingId = params.get('sitting') ?? request?.cfg.sitting;
+let plan, account;
+export const tablePlan = () => plan;
+export const accountState = () => account;
+export const server = () => current;
+
+export function pauseSitting() {
+  if (!plan) return false;
+  if (current) pause();
+  else location.replace(accountPage(plan.hero));
+  return true;
+}
 const button = document.createElement('button');
 button.id = 'lab-pause';
 button.type = 'button';
@@ -141,11 +156,14 @@ export function pause() {
   current.stopped = true;
   current._clearHumanTimer();
   window.stopTurnTimer?.();
-  location.replace('/');
+  location.replace(plan ? accountPage(plan.hero) : '/');
 }
 button.onclick = pause;
 window.addEventListener('pagehide', () => {
   if (current && !paused && !current.stopped) save();
+});
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted && plan) location.reload();
 });
 export function finished() {
   try {
@@ -161,7 +179,11 @@ export function takeSave() {
 }
 let savedUI;
 export function hydrate(state, rec) {
-  if (!savedUI) return;
+  if (!savedUI) {
+    // Keep an account game separate from free games created in the same second.
+    if (plan) rec._uniqueGameID = 2147483646 - (plan.id - 1) % 1000000000;
+    return;
+  }
   const { s, actions } = savedUI;
   savedUI = null;
   state.handNum = s.num - 1;
@@ -220,7 +242,7 @@ export function restoreTable(server, s) {
   server.restoredSeconds = s.seconds;
   server._onEngine(s.event);
   server.replaying = false;
-  history.replaceState(null, '', '/play?go=train');
+  history.replaceState(null, '', plan ? playSitting(plan.id) : '/play?go=train');
 }
 async function waitFor(test) {
   for (let i = 0; i < 200; i++) {
@@ -230,12 +252,12 @@ async function waitFor(test) {
   throw Error('resume timeout');
 }
 export async function beginRestore() {
-  if (!resumeId) {
-    let paused = false;
+  if (!resumeId && sittingId === undefined) {
+    let saved = false;
     try {
-      paused = Object.keys(localStorage).some((k) => k.startsWith('lab.save.v1.'));
+      saved = Object.keys(localStorage).some((k) => k.startsWith('lab.save.v1.'));
     } catch {}
-    if (paused) {
+    if (saved) {
       const link = document.createElement('a');
       link.textContent = '有未完成的训练 · 返回手记继续 →';
       link.href = '/';
@@ -244,29 +266,83 @@ export async function beginRestore() {
     }
     return;
   }
-  if (!request) {
-    alert('此设备没有找到该存档。');
-    return;
+  const screen = document.createElement('section');
+  const message = document.createElement('p');
+  const back = document.createElement('a');
+  if (sittingId !== undefined) {
+    screen.className = 'lab-start-status';
+    message.role = 'status';
+    message.textContent = '正在读取牌桌…';
+    back.href = accountPage();
+    back.textContent = '返回账户';
+    screen.append(message, back);
+    document.body.append(screen);
+    if (!Number.isSafeInteger(Number(sittingId)) || Number(sittingId) < 1) {
+      message.textContent = '没有找到这桌。';
+      return;
+    }
   }
+  const open = async () => {
+    try {
+      if (sittingId !== undefined) {
+        const id = Number(sittingId);
+        account = await bankrollRequest('?sitting=' + id);
+        back.href = accountPage(account.hero);
+        request = sittingSave(id);
+        const s = account.history.find((row) => row.id === id);
+        if (!s || (s.closed_at && !(s.close_reason === 'finished' && request?.wait && request.meta.place)))
+          throw Error('closed');
+        if ((s.started_at || s.hands) && !request) throw Error('no_save');
+        plan = { ...s, hero: account.hero };
+      }
+      const s = request;
+      if (!s && !plan) throw Error('no_save');
+      await waitFor(() => window.App && window._handlogStore && document.getElementById('nick')?.offsetWidth);
+      if (s) {
+        const existing = await window._handlogStore.loadAll();
+        savedUI = {
+          s,
+          actions: existing.actions
+            .filter((a) => a.sessionId === s.sid && a.actionID <= s.cursor)
+            .sort((a, b) => a.actionID - b.actionID),
+        };
+      }
+      const nick = document.getElementById('nick');
+      nick.value = plan?.hero ?? s.roster[0].name;
+      nick.dispatchEvent(new Event('input', { bubbles: true }));
+      window.App.connect();
+      await waitFor(() => document.querySelector('.cf-create-btn')?.offsetWidth);
+      if (plan && !s) {
+        // Check storage before claiming a table that will need a checkpoint.
+        localStorage.setItem('lab.storage-check', '1');
+        localStorage.removeItem('lab.storage-check');
+        const started = await bankrollRequest('/sittings/' + plan.id + '/start', {});
+        plan.stack = started.stack;
+      }
+      if (!plan) document.getElementById('cf-players').value = s.roster.length;
+      window.App.createGame();
+      await waitFor(() => current?.table);
+      if (plan) history.replaceState(null, '', playSitting(plan.id));
+      screen.remove();
+      return true;
+    } catch (e) {
+      const detail = {
+        no_save: '这台浏览器没有这桌的存档。请用原来的浏览器继续，或回账户页处理。',
+        already_started: '这桌已经启动。请用保留存档的浏览器继续。',
+        closed: '这桌已经结束。',
+        missing: '没有找到这桌。',
+      }[e.message] ?? '暂时无法打开牌桌，请检查网络和浏览器存储后重试。';
+      if (screen.isConnected) message.textContent = detail;
+      else alert(detail);
+      return false;
+    }
+  };
+  if (sittingId === undefined) return open();
   try {
-    await waitFor(() => window.App && window._handlogStore && document.getElementById('nick')?.offsetWidth);
-    const s = request;
-    const existing = await window._handlogStore.loadAll();
-    savedUI = {
-      s,
-      actions: existing.actions
-        .filter((a) => a.sessionId === s.sid && a.actionID <= s.cursor)
-        .sort((a, b) => a.actionID - b.actionID),
-    };
-    const nick = document.getElementById('nick');
-    nick.value = s.roster[0].name;
-    nick.dispatchEvent(new Event('input', { bubbles: true }));
-    window.App.connect();
-    await waitFor(() => document.querySelector('.cf-create-btn')?.offsetWidth);
-    document.getElementById('cf-players').value = s.roster.length;
-    window.App.createGame();
-    await waitFor(() => current?.table);
+    await holdSitting(Number(sittingId), open, () => {
+      message.textContent = '这桌已在另一个标签页打开。';
+    });
   } catch {
-    alert('本次恢复未完成，存档仍在。请返回首页重试。');
+    message.textContent = '暂时无法访问本机存储，请检查浏览器设置后重试。';
   }
 }

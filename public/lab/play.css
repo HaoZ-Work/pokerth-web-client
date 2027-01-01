@@ -374,3 +374,60 @@ body #s-connect {
 .st-person .st-cards small {
   font-size: 11px;
 }
+
+.lab-start-status {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: #102d30;
+  color: #ebfffa;
+  text-align: center;
+}
+.lab-start-status a {
+  color: #97f2cc;
+}
+
+.st-account {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin: 0 0 8px;
+  padding: 8px;
+  border: 1px solid #d6e0de;
+  border-radius: 8px;
+  text-align: center;
+}
+.st-account dt {
+  color: #607574;
+  font-size: 11px;
+}
+.st-account dd {
+  margin: 0;
+  font-weight: 700;
+}
+.st-stop {
+  margin: 0 0 8px;
+  padding: 8px;
+  color: #762f1d;
+  background: #ffebcf;
+  border-radius: 8px;
+}
+.st-buy:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+  padding: 8px 0;
+}
+.st-buy input {
+  display: block;
+  width: 7em;
+  font: inherit;
+}
+.st-cash-message:empty { display: none; }
+.st-bottom { flex-wrap: wrap; }
+.settle [hidden] { display: none; }

@@ -32,7 +32,7 @@ p.on('response', (r) => {
 try {
   await db.connect();
   await p.goto(url);
-  await p.locator('header a.go').click();
+  await p.locator('#free-practice').click();
   await p.locator('#nick').fill('PokerLab-QA');
   await p.locator('button[onclick="App.connect()"]').click();
   await p.locator('#cf-players').fill(String(n));

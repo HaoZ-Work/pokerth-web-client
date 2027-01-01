@@ -60,7 +60,7 @@ async function reopen(selector) {
 }
 try {
   await open();
-  await p.click('header a.go');
+  await p.click('#free-practice');
   await p.fill('#nick', 'PokerLab-QA');
   await p.click('button[onclick="App.connect()"]');
   await p.fill('#cf-players', '2');

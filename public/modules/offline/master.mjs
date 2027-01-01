@@ -192,7 +192,7 @@ export function masterDecision(ctx, arch, rng, rank) {
     };
   });
   const effective = Math.min(L.maxRaiseTo, Math.max(...opp.map((p) => p.stack + p.street)));
-  const protect = n >= 4;
+  const protect = !ctx.cash && n >= 4;
   // A short remaining stack increases the elimination cost of a race
   // against another covering stack, especially at four players.
   const vulnerable =
@@ -300,6 +300,16 @@ export function masterDecision(ctx, arch, rng, rank) {
         if ((top < 0.13 && eq > odds + buffer + premium + 0.045) || odds < 0.09) return match('price');
         return pass('discipline');
       }
+      if (ctx.cash && depth > 20) {
+        // Deep stacks keep a fourth bet in proportion to the previous raise.
+        if (top < 0.018 && price < 40 * bb) return raise(price * (late ? 2.2 : 2.45), 'commit');
+        const wheel = suited && ace && hole.some((c) => c % 13 <= 3);
+        if (wheel && reraised && !multiple && price <= 10 * bb && late && rng() < s.bluff * 0.55)
+          return raise(price * 2.15, 'reraise');
+        if (top < 0.018 || (top < 0.15 && eq > odds + buffer + 0.035) || odds < 0.09)
+          return match('price');
+        return pass('discipline');
+      }
       if (top < 0.018 || (eq > 0.6 && top < 0.16) || (depth < 10 && eq > 0.49 && canRaise && !multiple))
         return raise(effective, 'commit');
       if (eq > odds + buffer && (!canRaise || top < (hu ? 0.39 : 0.18) || depth < 11 || odds < 0.21))
@@ -326,7 +336,7 @@ export function masterDecision(ctx, arch, rng, rank) {
   const river = board.length === 5,
     multi = opp.length > 1;
   const bet = (f, why) => {
-    if (protect) f *= 0.64;
+    if (protect || (ctx.cash && river && eq < 0.85)) f *= 0.64;
     return raise(price + f * (pot + call) > effective * 0.78 ? effective : price + f * (pot + call), why);
   };
   const hasLead = ctx.playerId === ctx.aggressorId;
@@ -336,7 +346,8 @@ export function masterDecision(ctx, arch, rng, rank) {
   const weak = fold - 0.5;
   if (!call) {
     if (eq > (multi ? 0.56 : 0.71)) return bet(eq > 0.85 && river ? 1.05 : s.size, 'value');
-    if (eq > (multi ? 0.48 : 0.57) && rng() < s.pressure) return bet(0.39, 'thin');
+    if (eq > (multi ? 0.48 : ctx.cash && river ? 0.61 : 0.57) && rng() < s.pressure)
+      return bet(0.39, 'thin');
     if (!multi && covered.length && depth > 2) {
       const freq = (hasLead || late ? s.pressure : s.bluff) + weak * 1.1;
       if (draws && rng() < freq + 0.24) return bet(0.54, 'draw');
@@ -345,14 +356,17 @@ export function masterDecision(ctx, arch, rng, rank) {
     }
     return pass('control');
   }
-  if (eq > (protect ? 0.96 : multi ? 0.78 : 0.83) && canRaise) return bet(s.size, 'value');
+  if (eq > (protect || (ctx.cash && river) ? 0.96 : multi ? 0.78 : 0.83) && canRaise) return bet(s.size, 'value');
   if (draws && !multi && eq > 0.35 && canRaise && rng() < s.bluff && price < effective * 0.23)
     return bet(0.65, 'draw');
   const riskTax =
     (call / stack) * (protect ? 0.19 : 0.08) +
     (multi ? 0.05 : 0) +
     (river ? 0 : 0.048) +
-    (protect ? 0.061 : 0);
+    // Discount marginal bluff catchers a little on the river. A larger factor
+    // fits PokerBench better, but then any two cards profit from a pot-sized
+    // bluff. Check lab/eval/bluff.mjs before changing it.
+    (protect ? 0.061 : ctx.cash && river ? 0.2 * odds : 0);
   const threshold =
     odds +
     riskTax +
