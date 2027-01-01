@@ -2,171 +2,287 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Poker Lab · 训练与复盘</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#102d30" />
+    <title>Poker Lab</title>
     <link rel="icon" href="/favicon.ico" />
     <link rel="stylesheet" href="/lab/lab.css" />
   </head>
-  <body>
-    <header>
-      <nav>
-        <strong><i>♠</i> Poker Lab</strong><small id="status">正在连接</small>
-
-      </nav>
-    </header>
+  <body data-view="play">
+    <nav id="tabs" aria-label="主导航">
+      <strong class="brand"><i>♠</i> Poker Lab</strong>
+      <a href="#play"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9.5" ry="6" /><path d="M8 12h8" /></svg>牌桌</a>
+      <a href="#account"><svg viewBox="0 0 24 24"><path d="M3 18l6-7 4 4 8-10M15 5h6v6" /></svg>账户</a>
+      <a href="#hands"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="10" height="15" rx="2" /><path d="M10 3h9a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-3" /></svg>手牌</a>
+      <a href="#stats"><svg viewBox="0 0 24 24"><path d="M5 20v-7M12 20V4M19 20v-11" /></svg>统计</a>
+      <a href="#drill"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" /></svg>练习</a>
+      <small id="status">正在连接</small>
+    </nav>
     <main>
-      <article id="bank-home" class="bank-card">
-        <div class="row">
-          <div><h2>训练账户</h2><strong id="bank-home-equity"></strong><p id="bank-home-summary">现金桌与锦标赛</p></div>
-          <a href="/lab/bankroll.html" class="go" id="bank-home-link">开始训练</a>
+      <div id="notice" class="notice" role="status" hidden></div>
+      <p id="bank-notice" class="notice" role="status">正在读取账户…</p>
+
+      <section class="view" id="view-play">
+        <div class="head"><h1>牌桌</h1><small id="bank-hero"></small></div>
+        <article id="bank-open" hidden>
+          <h2>开立账户</h2>
+          <p>账户从 60,000 虚拟筹码开始，盈亏一直累计，不能重置。净值低于 500 时，写完复盘可以封存，再开新账户。</p>
+          <form id="bank-open-form">
+            <label>昵称 <input name="hero" maxlength="128" required autocomplete="nickname" /></label>
+            <button class="go" type="submit">开立账户</button>
+          </form>
+        </article>
+        <div id="bank-active" hidden>
+          <div class="equity">
+            <small>账户净值</small>
+            <strong id="bank-equity"></strong>
+            <span id="bank-change"></span><span id="bank-drawdown"></span>
+          </div>
+          <article id="bank-current" hidden></article>
+          <article id="bank-plan" hidden>
+            <form id="bank-sitting-form">
+              <div class="seg">
+                <label><input type="radio" name="kind" value="cash" checked /><span>现金桌</span></label>
+                <label><input type="radio" name="kind" value="sng" /><span>锦标赛</span></label>
+              </div>
+              <div class="row cash-only">
+                <span>盲注</span>
+                <div class="seg small">
+                  <label><input type="radio" name="small_blind" value="5" /><span>5/10</span></label>
+                  <label><input type="radio" name="small_blind" value="10" checked /><span>10/20</span></label>
+                  <label><input type="radio" name="small_blind" value="20" /><span>20/40</span></label>
+                </div>
+              </div>
+              <label class="row"><span>人数</span><select name="players"></select></label>
+              <label class="row cash-only"><span>带入</span><select name="buy_in"></select></label>
+              <label class="row cash-only"><span>亏到多少提醒我</span>
+                <input name="stop_loss" type="number" inputmode="numeric" step="1" min="1" value="500" required />
+              </label>
+              <div class="row sng-only"><span>报名费</span><b>3,000</b></div>
+              <div class="row sng-only"><span>盲注</span><b>10/20 起，每 10 手小涨</b></div>
+              <div class="row sng-only"><span>奖池</span><b>前三名分 50 / 30 / 20%</b></div>
+              <button type="submit" class="go">开始训练</button>
+              <p id="bank-risk" role="status"></p>
+            </form>
+          </article>
+          <article id="bank-broke" hidden>
+            <h2>封存账户</h2>
+            <p>净值已低于最低买入。写下这段训练中发生了什么，以及下次想改变什么。</p>
+            <form id="bank-seal-form">
+              <label>复盘（至少 20 字） <textarea name="review" minlength="20" maxlength="4000" rows="4" required></textarea></label>
+              <button type="submit" class="go">封存账户</button>
+            </form>
+          </article>
         </div>
-        <a id="free-practice" href="/play">自由练习（不计入账户）</a>
-      </article>
-      <section id="saves" hidden></section>
-      <section class="top">
-        <div>
-          <div class="over">TRAINING JOURNAL</div>
-          <h1>训练手记</h1>
-        </div>
-        <div class="tools">
-          <button id="refresh">刷新</button><button id="import">导入牌谱</button
-          ><input id="file" type="file" multiple accept=".pdb" hidden />
+        <section id="saves" hidden></section>
+        <a id="free-practice" href="/play"><span>自由练习</span><small>不计入账户 ›</small></a>
+      </section>
+
+      <section class="view" id="view-account">
+        <div class="head"><h1>账户</h1><button class="plain" data-open="account-help">说明</button></div>
+        <p id="bank-none" hidden>先在「牌桌」页开立账户。</p>
+        <div id="bank-ledger" class="fill" hidden>
+          <article class="curve">
+            <div id="bank-curve"></div>
+            <dl class="tiles" id="bank-tiles"></dl>
+          </article>
+          <div class="seg panels-seg">
+            <button data-panel="panel-history">训练记录</button>
+            <button data-panel="panel-discipline">纪律</button>
+            <button data-panel="panel-skill">赢率</button>
+          </div>
+          <div class="panels account-panels">
+            <article id="panel-history"><h2>训练记录</h2>
+              <div id="bank-history"></div>
+              <div id="bank-sealed" hidden><h2>已封存账户</h2><div id="bank-reviews"></div></div>
+            </article>
+            <article id="panel-discipline"><h2>纪律</h2>
+              <dl class="facts" id="bank-discipline"></dl>
+              <table id="bank-after"></table>
+            </article>
+            <article id="panel-skill"><h2>现金桌赢率</h2><div id="bank-skill"></div></article>
+          </div>
         </div>
       </section>
-      <a class="drill-link" href="/lab/drill.html"
-        ><strong>短码单挑 · 数学训练</strong><span>全押、跟注与弃牌 ↗</span></a
-      >
-      <div id="notice" role="status" hidden></div>
+
+      <section class="view" id="view-hands">
+        <div class="head">
+          <h1>手牌</h1>
+          <button id="session-open" data-open="session-dialog" hidden>整场诊断</button>
+          <select id="sort" aria-label="排序">
+            <option value="time">最新</option>
+            <option value="gains">赢最多</option>
+            <option value="losses">亏最多</option>
+            <option value="sd">摊牌</option>
+            <option value="allin">全押</option>
+          </select>
+          <button data-open="filters">筛选</button>
+        </div>
+        <p class="scope" hidden><span></span><button class="plain">清除</button></p>
+        <div id="list" class="fill"></div>
+        <div id="empty" hidden><h2>从第一手开始</h2><p>每手结束后自动归档到这里。</p><a class="go" href="#play">去牌桌</a></div>
+      </section>
+
+      <section class="view" id="view-stats">
+        <div class="head"><h1>统计</h1><button data-open="filters">筛选</button></div>
+        <p class="scope" hidden><span></span><button class="plain">清除</button></p>
+        <p id="stats-empty" hidden>没有匹配的手牌。</p>
+        <div id="content" class="fill" hidden>
+          <section id="stats"></section>
+          <p id="finishes" hidden></p>
+          <div class="seg panels-seg">
+            <button data-panel="panel-trend">走势</button>
+            <button data-panel="panel-net">盈亏</button>
+            <button data-panel="panel-pos">位置</button>
+            <button data-panel="panel-causes">来源</button>
+            <button data-panel="panel-after">上一手后</button>
+          </div>
+          <div class="panels stats-panels">
+            <article id="panel-trend">
+              <div class="title">
+                <h2>打法变化</h2>
+                <select id="period" aria-label="统计周期">
+                  <option value="day">按天</option>
+                  <option value="hour">按小时</option>
+                </select>
+              </div>
+              <div id="timeline"></div>
+              <p>灰柱手数，<b class="gain">绿线入池率</b>，<b class="loss">橙线翻前加注率</b></p>
+            </article>
+            <article id="panel-net">
+              <h2>逐手盈亏（BB）</h2>
+              <div id="chart"></div>
+              <p id="spread"></p>
+            </article>
+            <article id="panel-pos"><h2>各位置入池率</h2><div id="positions"></div></article>
+            <article id="panel-causes"><h2>筹码从哪里来</h2><div id="causes"></div></article>
+            <article id="panel-after">
+              <h2>上一手之后</h2>
+              <div id="behavior"></div>
+              <p>看输赢之后，下一手有没有打得更松或更凶。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-drill">
+        <div class="head">
+          <h1>短码单挑</h1>
+          <select id="side" aria-label="位置">
+            <option value="BB">大盲防守</option>
+            <option value="SB">小盲先手</option>
+          </select>
+          <select id="depth" aria-label="有效筹码"></select>
+          <button class="plain" data-open="drill-help">说明</button>
+        </div>
+        <div class="seg panels-seg">
+          <button data-panel="quiz">答题</button>
+          <button data-panel="range">起手牌表</button>
+        </div>
+        <div class="panels drill-panels">
+          <article id="quiz">
+            <div class="title"><small id="scene"></small><small id="score"></small></div>
+            <div id="hole"></div>
+            <h2 id="question"></h2>
+            <p id="price"></p>
+            <div id="choices"><button id="fold">弃牌</button><button id="commit"></button></div>
+            <div id="verdict" aria-live="polite"></div>
+            <button id="deal">换一手 →</button>
+          </article>
+          <article id="range">
+            <div class="title"><h2>169 类起手牌</h2><button id="toggle">显示范围</button></div>
+            <div id="matrix"></div>
+            <p id="guide">点格子就练那手牌。右上同花，左下不同花。</p>
+            <p id="legend" hidden>绿色跟注或全押，灰色弃牌，金色两可。</p>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="filters" class="sheet">
+      <div class="title"><h2>筛选</h2><button data-close>完成</button></div>
       <div class="filters">
-        <select id="hero" aria-label="玩家">
-          <option value="">个人训练</option>
-        </select>
-        <select id="size" aria-label="牌桌人数">
-          <option value="0">全部人数</option>
-          <option value="6">6–10 人</option>
-          <option value="3">3–5 人</option>
-          <option value="2">单挑</option>
-        </select>
-        <select id="mode" aria-label="训练模式">
+        <label>玩家<select id="hero"><option value="">个人训练</option></select></label>
+        <label>模式<select id="mode">
           <option value="">全部</option>
           <option value="cash">现金桌</option>
           <option value="sng">锦标赛</option>
           <option value="free">自由练习</option>
-        </select>
-        <select id="origin" aria-label="来源">
-          <option value="">全部来源</option>
-          <option value="live">本站训练</option>
-          <option value="pdb">历史导入</option>
-        </select>
-        <select id="level" aria-label="对手难度">
-          <option value="">全部难度</option>
+        </select></label>
+        <label>人数<select id="size">
+          <option value="0">全部</option>
+          <option value="6">6–10 人</option>
+          <option value="3">3–5 人</option>
+          <option value="2">单挑</option>
+        </select></label>
+        <label>对手<select id="level">
+          <option value="">全部</option>
           <option value="pro">主力训练</option>
           <option value="master">规则版（原大师）</option>
           <option value="expert">旧版（原专家）</option>
           <option value="unknown">未记录</option>
-        </select>
-        <select id="game" aria-label="场次">
-          <option value="">全部场次</option>
-        </select>
+        </select></label>
+        <label>来源<select id="origin">
+          <option value="">全部</option>
+          <option value="live">本站训练</option>
+          <option value="pdb">历史导入</option>
+        </select></label>
+        <label>场次<select id="game"><option value="">全部</option></select></label>
       </div>
-      <section id="empty" hidden>
-        <div class="fan">
-          <b>Q<span>♦</span></b
-          ><b>A<span>♠</span></b>
-        </div>
-        <h2>从第一手开始</h2>
-        <p>用虚拟筹码和机器人练习。每手结束后自动归档，<br />随时回来查看底牌、下注过程和筹码变化。</p>
-        <a class="go" href="/lab/bankroll.html">开始训练</a>
-      </section>
-      <div id="content" hidden>
-        <section id="stats"></section>
-        <article class="coach behavior" id="session-coach" hidden></article>
-        <article class="behavior">
-          <div class="row">
-            <h2>打法随时间的变化</h2>
-            <select id="period" aria-label="统计周期">
-              <option value="day">按天</option>
-              <option value="hour">按小时</option>
-            </select>
-          </div>
-          <p>
-            灰柱为手数，<b class="gain">绿线为入池率</b>，<b class="loss">橙线为翻前加注率</b
-            >。使用本机时区，仅统计有逐手时间的对局。
-          </p>
-          <div id="timeline"></div>
-        </article>
-        <article class="behavior" id="finishes" hidden></article>
-        <div class="duo">
-          <article>
-            <div class="row">
-              <h2>逐手盈亏</h2>
-              <small>大盲注 · BB</small>
-            </div>
-            <div id="chart"></div>
-            <div id="spread"></div>
-          </article>
-          <article>
-            <h2>位置与入池率</h2>
-            <div id="positions"></div>
-          </article>
-        </div>
-        <article class="behavior">
-          <h2>筹码从哪里来</h2>
-          <div id="causes"></div>
-          <p>按每手当时的大盲折算，汇总同类净变化。点开手牌可看对手打法和公开信息。</p>
-        </article>
-        <article class="behavior">
-          <h2>上一手之后</h2>
-          <p>同场连续两手，按上一手盈亏分组。比较下一手的入池和加注频率，未校正牌力与筹码深度。</p>
-          <div id="behavior"></div>
-        </article>
-        <article>
-          <div class="row">
-            <h2>手牌复盘</h2>
-            <select id="sort" aria-label="排序">
-              <option value="time">最新在前</option>
-              <option value="gains">盈利最多</option>
-              <option value="losses">亏损最多</option>
-              <option value="sd">仅看摊牌</option>
-              <option value="allin">仅看全押</option>
-            </select>
-          </div>
-          <div id="list"></div>
-          <div class="pager">
-            <button id="prev">上一页</button><small id="page"></small><button id="next">下一页</button>
-          </div>
-        </article>
+      <div class="tools">
+        <button id="refresh">刷新数据</button><button id="import">导入牌谱</button
+        ><input id="file" type="file" multiple accept=".pdb" hidden />
+        <button class="plain" data-open="data-help">数据说明</button>
       </div>
-      <details>
-        <summary>数据口径与历史迁移</summary>
-        <p>
-          从原 PokerTH 的高级选项 → 日志消息 → 管理日志，按会话另存为
-          .pdb，然后点上方“导入牌谱”。支持多选。默认本人为座位
-          1，导入前请确认是自己的训练记录。原始文件仅在浏览器解析，逐手数据存至本机 PostgreSQL。
-        </p>
-        <p>
-          按每手开始时在场人数筛选。个人训练默认不计入 PokerLab-QA 验收对局，可在玩家列表中单独查看。VPIP
-          为自愿投入，PFR 仅计真正提高最高下注的动作，全押跟注不计加注。AF
-          为所有轮次主动下注及加注次数除以跟注次数。净赢指结算后筹码比手牌开始时增加。原始赢池流水可能包含未被跟注的退回筹码。摊牌指本人亮牌进入比牌。各比率按对应样本计算。
-        </p>
-        <p>
-          单手 BB = 该手净筹码变化 ÷
-          当手大盲。本站按引擎结算，历史牌谱按相邻手牌的起始筹码或下注流水估算，历史时间用会话开始时间。图中每根柱代表一手，不跨场累加。仅在有明确结算信息时显示名次，未完赛不计冠军率。虚拟筹码无现金价值。
-        </p>
-      </details>
-      <footer>
-        Poker Lab · 个人训练版　<a href="https://github.com/HaoZ-Work/pokerth-web-client/tree/poker-lab"
-          >源代码 · AGPL-3.0</a
-        >
-      </footer>
-    </main>
+    </dialog>
+    <dialog id="session-dialog" class="sheet">
+      <div class="title"><h2>整场诊断</h2><button data-close>关闭</button></div>
+      <div class="coach" id="session-coach" hidden></div>
+    </dialog>
+    <dialog id="data-help" class="sheet">
+      <div class="title"><h2>数据说明</h2><button data-close>关闭</button></div>
+      <p>
+        导入：在原 PokerTH 的高级选项 → 日志消息 → 管理日志里，按会话另存为
+        .pdb，再点「导入牌谱」，可多选。默认本人为座位 1。文件只在浏览器解析，逐手数据存到本机
+        PostgreSQL。
+      </p>
+      <p>
+        VPIP 为自愿投入，PFR 只计真正提高最高下注的动作，全押跟注不算加注。AF
+        为主动下注及加注次数除以跟注次数。净赢指结算后筹码比这手开始时多。摊牌指本人亮牌比牌。位置按当手在场人数计算。个人训练不含
+        PokerLab-QA 验收对局。
+      </p>
+      <p>
+        单手 BB = 净筹码变化 ÷
+        当手大盲。本站按引擎结算，导入牌谱按相邻手牌的筹码或下注估算，时间用会话开始时间，不进走势图。「上一手后」只比较同场连续两手，未校正牌力与筹码深度。未完赛不计名次。虚拟筹码无现金价值。
+      </p>
+      <p>
+        <a href="https://github.com/HaoZ-Work/pokerth-web-client/tree/poker-lab">源代码 · AGPL-3.0</a>
+      </p>
+    </dialog>
+    <dialog id="account-help" class="sheet">
+      <div class="title"><h2>账户说明</h2><button data-close>关闭</button></div>
+      <p>曲线从左到右按结算顺序，橙色是距此前最高净值的回撤，虚线是起始的 60,000。</p>
+      <p>现金桌的对手带入有多有少，打一阵子会有人离桌，空位过一会儿才有人坐下。你和对手之间，最多输赢较少那一方的筹码。</p>
+      <p>亏到你定的数时只提醒一次，走不走由你决定。提醒之后又打了几手、结果如何，记在「纪律」里。</p>
+    </dialog>
+    <dialog id="drill-help" class="sheet">
+      <div class="title"><h2>短码单挑说明</h2><button data-close>关闭</button></div>
+      <p>
+        两人筹码相等，盲注计入筹码，无前注和抽水。小盲只能全押或弃牌，大盲只能跟注或弃牌。参考双方接近均衡的策略，将弃牌记为
+        0 BB。EV 表示相对弃牌的平均筹码差额。
+      </p>
+      <p>
+        每对牌类模拟 4,000 次，再做 2,000 轮虚拟对弈。数值为近似，差距小于 0.08 BB
+        视作接近。正常牌桌有更多下注尺度，对手的范围也会不同。成绩只计本次练习，不进牌桌记录。
+      </p>
+    </dialog>
     <dialog id="detail">
-      <div class="row">
-        <h2 id="title"></h2>
-        <button id="close" aria-label="关闭">关闭 ×</button>
-      </div>
+      <div class="title"><h2 id="title"></h2><button id="close" data-close>关闭</button></div>
       <div id="record"></div>
     </dialog>
+    <script type="module" src="/lab/shell.mjs"></script>
+    <script type="module" src="/lab/bankroll.mjs"></script>
     <script type="module" src="/lab/app.mjs"></script>
+    <script type="module" src="/lab/drill.mjs"></script>
   </body>
 </html>

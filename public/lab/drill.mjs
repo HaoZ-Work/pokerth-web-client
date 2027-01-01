@@ -1,4 +1,5 @@
 import { levels, solve } from './study.mjs';
+import { panel } from './shell.mjs';
 const $ = (id) => document.getElementById(id);
 const ranks = 'AKQJT98765432';
 let side,
@@ -37,7 +38,10 @@ function paint() {
       button.title = v.action + ' · ' + v.ev + ' BB';
     }
     if (i === pick) button.classList.add('selected');
-    button.onclick = () => load(i);
+    button.onclick = () => {
+      load(i);
+      panel('quiz');
+    };
     $('matrix').append(button);
   }
 }

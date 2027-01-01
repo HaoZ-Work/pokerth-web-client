@@ -69,11 +69,15 @@ async function review(selector, model, effort, name) {
   console.log('PASS', name, model, effort, 'separate results without extra requests');
 }
 try {
-  await p.goto(url);
+  await p.goto(url + '/#hands');
+  await p.click('#view-hands [data-open=filters]');
   await p.selectOption('#hero', 'PokerLab-QA');
+  if (process.env.GAME) await p.selectOption('#game', process.env.GAME);
+  await p.click('#filters [data-close]');
   if (process.env.GAME) {
-    await p.selectOption('#game', process.env.GAME);
+    await p.click('#session-open');
     await review('#session-coach', first, 'high', 'session');
+    await p.click('#session-dialog [data-close]');
   }
   await p.locator('.entry').first().click();
   await review('#record .coach', second, 'max', 'hand');

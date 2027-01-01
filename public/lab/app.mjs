@@ -1,10 +1,6 @@
 import { historyRows, rankText } from './settlement.mjs';
 import { renderTrend } from './trend.mjs';
 import { coaching, sessionCoach } from './coach.mjs';
-import { accountPage, displaySaves } from './saves.mjs';
-import { bankrollRequest } from './bankroll-api.mjs';
-displaySaves();
-window.addEventListener('pageshow', displaySaves);
 import { styles } from '../modules/offline/master.mjs';
 import { allInShare, attribution, cause, moves, reasons } from './analysis.mjs';
 import { levels } from './levels.mjs';
@@ -24,6 +20,9 @@ const date = (d) =>
     second: '2-digit',
     hour12: false,
   });
+// The list needs no year or seconds. The opened hand shows both.
+const brief = (d) =>
+  new Date(d).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 const key = (r) => r.sid + ' / ' + r.game;
 const sum = (list, field) => list.reduce((v, r) => v + Number(r[field]), 0);
 const amount = (r) => r.net / r.bb;
@@ -54,8 +53,8 @@ const names = {
 };
 let rows = [],
   filtered = [],
-  page = 0;
-const perPage = 12;
+  shown = 0;
+const batch = 40;
 function notice(t) {
   $('notice').hidden = !t;
   $('notice').textContent = t;
@@ -69,26 +68,11 @@ function options(id, values) {
 }
 let incoming = new URLSearchParams(location.search);
 let sittingFilter;
-async function homeBankroll() {
-  try {
-    const { hero, account, equity, drawdown, drawdownPct, sitting } = await bankrollRequest();
-    $('bank-home-link').href = accountPage(hero);
-    if (!account) return;
-    $('bank-home-equity').textContent = equity.toLocaleString('zh-CN');
-    $('bank-home-summary').textContent = '回撤 ' + drawdown.toLocaleString('zh-CN') + '（' +
-      (100 * drawdownPct).toFixed(1) + '%） · ' + (sitting
-        ? (sitting.kind === 'cash' ? '现金桌' : '锦标赛') + '进行中 · ' + sitting.hands + ' 手'
-        : '暂无进行中的牌桌');
-  } catch {
-    $('bank-home-summary').textContent = '暂时无法读取账户';
-  }
-}
 async function load() {
   try {
     await drain((n) => {
       if (n) notice('仍有未同步的牌局，请保持网络连接后刷新。');
     });
-    homeBankroll();
     const result = await fetch('/api/overview');
     if (!result.ok) throw Error();
     rows = await result.json();
@@ -150,7 +134,6 @@ function updateGames() {
   render();
 }
 function render() {
-  page = 0;
   const n = Number($('size').value);
   filtered = rows.filter(
     (r) =>
@@ -162,54 +145,50 @@ function render() {
       (!n || (n === 6 ? r.n >= 6 : n === 3 ? r.n >= 3 && r.n <= 5 : r.n === 2)),
   );
   const count = filtered.length;
-  $('content').hidden = !count;
+  scope(count);
+  $('content').hidden = $('list').hidden = !count;
+  $('stats-empty').hidden = !!count;
   $('empty').hidden = !!count;
   $('empty').querySelector('h2').textContent = rows.some(includePlayer) ? '没有匹配的手牌' : '从第一手开始';
   if (!count) {
     $('list').replaceChildren();
+    $('session-open').hidden = true;
     return;
   }
   renderTrend(filtered);
   const games = new Set(filtered.map(key));
   const results = rows.filter((r) => games.has(key(r)) && r.place);
-  sessionCoach($('session-coach'), $('game').value ? results.at(-1) : null);
+  const finished = $('game').value ? results.at(-1) : null;
+  $('session-open').hidden = !finished;
+  sessionCoach($('session-coach'), finished);
   // Only rank tournaments that actually started with at least four seats.
   // Never treat a game abandoned before a placing as a top-three finish.
   const starts = new Map(rows.filter((r) => games.has(key(r)) && r.mode !== 'cash' && r.num === 1).map((r) => [key(r), r.n]));
   const ranked = results.filter((r) => starts.get(key(r)) >= 4);
   const possible = [...starts.values()].filter((n) => n >= 4).length;
   $('finishes').hidden = !possible;
-  $('finishes').innerHTML =
-    '<h2>前三名 · ' +
-    ratio(ranked.filter((r) => r.place <= 3).length, ranked.length) +
-    '</h2><p>开局至少 4 人，共 ' +
-    possible +
-    ' 场。已记录名次 ' +
-    ranked.length +
-    ' 场，进入前三 ' +
-    ranked.filter((r) => r.place <= 3).length +
-    ' 场，冠军 ' +
-    ranked.filter((r) => r.place === 1).length +
-    ' 场。</p>';
+  const top3 = ranked.filter((r) => r.place <= 3).length;
+  $('finishes').textContent = '4 人以上的锦标赛 ' + possible + ' 场，已有名次 ' + ranked.length + ' 场：前三 ' + top3 +
+    ' 场（' + ratio(top3, ranked.length) + '），冠军 ' + ranked.filter((r) => r.place === 1).length + ' 场。';
   const sd = filtered.filter((r) => r.sd);
   const calls = sum(filtered, 'calls'),
     raises = sum(filtered, 'raises');
   const metrics = [
-    ['训练手数', count.toLocaleString(), games.size + ' 场 · 已知名次 ' + results.length + ' 场'],
+    ['训练手数', count.toLocaleString(), games.size + ' 场'],
     [
-      '自愿入池 · VPIP',
+      '入池 VPIP',
       ratio(sum(filtered, 'vpip'), count),
       '翻前加注 ' + ratio(sum(filtered, 'pfr'), count),
     ],
     [
-      '激进系数 · AF',
+      '激进 AF',
       calls ? (raises / calls).toFixed(2) : raises ? '∞' : '—',
-      raises + ' 次进攻 / ' + calls + ' 次跟注',
+      '进攻 ' + raises + ' · 跟注 ' + calls,
     ],
     [
-      '净赢手数占比',
+      '净赢手数',
       ratio(filtered.filter((r) => r.net > 0).length, count),
-      '摊牌 ' + sd.length + ' 手 · 净赢 ' + sd.filter((r) => r.net > 0).length + ' 手',
+      '摊牌 ' + sd.length + ' · 赢 ' + sd.filter((r) => r.net > 0).length,
     ],
   ];
   $('stats').innerHTML = metrics
@@ -285,7 +264,7 @@ function render() {
           ' 手</small></div>'
         );
       })
-      .join('') + '<small>位置按当手在场人数计算。少量样本仅供观察。</small>';
+      .join('');
   $('causes').innerHTML = attribution(filtered)
     .map(
       ({ name, n, bb }) =>
@@ -325,44 +304,43 @@ function render() {
       .join('');
   showList();
 }
+const filterIds = ['hero', 'mode', 'size', 'level', 'origin', 'game'];
+// Say what is filtered next to the result, with one way back to everything.
+function scope(count) {
+  const parts = filterIds.filter((id) => $(id).selectedIndex > 0).map((id) => $(id).selectedOptions[0].text);
+  if (sittingFilter) parts.unshift('只看这一桌');
+  for (const el of document.querySelectorAll('.scope')) {
+    el.hidden = !parts.length;
+    el.firstElementChild.textContent = count + ' 手 · ' + parts.join(' · ');
+  }
+}
+let list = [];
 function showList() {
   const mode = $('sort').value;
-  const list = filtered.filter((r) => (mode === 'sd' ? r.sd : mode === 'allin' ? r.all_in : true)).reverse();
+  list = filtered.filter((r) => (mode === 'sd' ? r.sd : mode === 'allin' ? r.all_in : true)).reverse();
   if (['gains', 'losses'].includes(mode))
     list.sort((a, b) => (amount(a) - amount(b)) * (mode === 'gains' ? -1 : 1));
-  $('list').innerHTML =
-    list
-      .slice(page * perPage, (page + 1) * perPage)
-      .map(
-        (r) =>
-          '<button class="entry" data-id="' +
-          r.id +
-          '"><span>' +
-          hole(r) +
-          '</span><span>' +
-          esc(r.pos) +
-          ' · ' +
-          r.n +
-          ' 人<small>' +
-          date(r.at) +
-          ' · #' +
-          r.num +
-          '</small></span><span class="extra">' +
-          esc(r.hero) +
-          '<small>' +
-          (r.source === 'live' ? '本站训练' : '历史导入') +
-          (r.place ? ' · 第 ' + r.place + ' 名' : '') +
-          '</small></span><strong class="' +
-          tone(r.net) +
-          '">' +
-          money(amount(r)) +
-          '</strong> ›</button>',
-      )
-      .join('') || '<p>暂无符合条件的手牌。</p>';
-  $('prev').disabled = !page;
-  $('next').disabled = (page + 1) * perPage >= list.length;
-  $('page').textContent = page + 1 + ' / ' + Math.max(1, Math.ceil(list.length / perPage));
+  shown = 0;
+  $('list').replaceChildren();
+  $('list').scrollTop = 0;
+  more();
+  if (!list.length) $('list').innerHTML = '<p>暂无符合条件的手牌。</p>';
 }
+function more() {
+  $('list').insertAdjacentHTML('beforeend', list.slice(shown, shown + batch).map(
+    (r) =>
+      '<button class="entry" data-id="' + r.id + '"><span class="pair">' + hole(r) + '</span><span>' +
+      esc(r.pos) + ' · ' + r.n + ' 人<small>' + brief(r.at) + ' · #' + r.num + '</small></span><span class="extra">' +
+      esc(r.hero) + '<small>' + (r.source === 'live' ? '本站训练' : '历史导入') +
+      (r.place ? ' · 第 ' + r.place + ' 名' : '') + '</small></span><strong class="' + tone(r.net) + '">' +
+      money(amount(r)) + '</strong></button>',
+  ).join(''));
+  shown += batch;
+}
+$('list').onscroll = () => {
+  const el = $('list');
+  if (shown < list.length && el.scrollTop + el.clientHeight > el.scrollHeight - 400) more();
+};
 const labels = {
   'starts as dealer': '庄位',
   'posts small blind': '小盲',
@@ -622,8 +600,13 @@ async function ingest(files) {
   }
 }
 $('import').onclick = () => $('file').click();
-$('file').onchange = (e) => ingest([...e.target.files]);
+// Progress is shown on the page behind the dialog.
+$('file').onchange = (e) => {
+  $('filters').close();
+  ingest([...e.target.files]);
+};
 $('refresh').onclick = () => {
+  $('filters').close();
   notice('');
   load();
 };
@@ -632,24 +615,17 @@ for (const id of ['hero', 'origin', 'level', 'mode']) $(id).onchange = () => {
   updateGames();
 };
 for (const id of ['size', 'game']) $(id).onchange = render;
-$('next').onclick = () => {
-  page++;
-  showList();
-};
-$('prev').onclick = () => {
-  page--;
-  showList();
-};
-$('sort').onchange = () => {
-  page = 0;
-  showList();
-};
-$('content').onclick = (e) => {
+$('sort').onchange = showList;
+for (const id of ['list', 'chart']) $(id).onclick = (e) => {
   const el = e.target.closest('[data-id]');
   if (el) inspect(el.dataset.id);
 };
-$('close').onclick = () => $('detail').close();
+for (const el of document.querySelectorAll('.scope button')) el.onclick = () => {
+  for (const id of filterIds) $(id).selectedIndex = 0;
+  sittingFilter = null;
+  updateGames();
+};
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !$('detail').open) load();
+  if (!document.hidden && !document.querySelector('dialog[open]')) load();
 });
 load();

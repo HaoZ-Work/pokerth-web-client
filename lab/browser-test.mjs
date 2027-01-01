@@ -69,11 +69,13 @@ try {
     {},
     { timeout: 10000 },
   );
+  await p.locator('#view-hands [data-open=filters]').click();
   await p.locator('#size').selectOption('6');
   assert.equal(await p.locator('.entry').count(), 0);
   await p.locator('#size').selectOption('0');
+  await p.locator('#filters [data-close]').click();
+  await p.locator('.entry').first().waitFor();
   await p.setViewportSize({ width: 1320, height: 950 });
-  await p.evaluate(() => window.scrollTo(0, 0));
   await shot('desktop2');
   assert.deepEqual(events, []);
   console.log('PASS: bot training, durable queue, retry, reload, review, duplicate PDB, filters');

@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 const origin = 'http://127.0.0.1:8787';
 const hero = 'QuitQA' + Date.now().toString(36);
-const account = origin + '/lab/bankroll.html?hero=' + hero;
+const account = origin + '/?hero=' + hero;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
 const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'zh-CN' });
 const page = await context.newPage();
@@ -21,10 +21,10 @@ const saves = () => page.evaluate(() => Object.keys(localStorage).filter((k) => 
 const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= 390);
 const start = async (kind) => {
   await page.goto(account);
-  await page.locator('[name=kind]').selectOption(kind);
+  await page.locator('#bank-sitting-form').getByText(kind === 'cash' ? '现金桌' : '锦标赛', { exact: true }).click();
   await shot('plan-' + kind);
   assert(await fits());
-  await page.getByRole('button', { name: '开始本次训练' }).click();
+  await page.getByRole('button', { name: '开始训练' }).click();
   await page.waitForFunction(() => window.PthState?.handNum === 1);
 };
 try {
@@ -62,7 +62,7 @@ try {
   assert.equal((await post('', { hero })).status(), 200);
   await start('cash');
   let s = (await ledger()).sitting;
-  assert.deepEqual([s.kind, s.players, s.small_blind, s.buy_in, s.stop_loss], ['cash', 8, 10, 3000, 3000]);
+  assert.deepEqual([s.kind, s.players, s.small_blind, s.buy_in, s.stop_loss], ['cash', 8, 10, 3000, 500]);
   await page.waitForTimeout(700);
   await page.click('#lab-pause');
   assert.match(await page.locator('#lab-quit').innerText(), /带回 [\d,]+ 筹码，本次盈亏/);
@@ -166,6 +166,7 @@ try {
   await shot('sng');
   await press('退赛');
   await page.waitForURL(account);
+  await page.locator('#tabs a[href="#account"]').click();
   await page.getByText('中途退赛').waitFor();
   a = await ledger();
   assert.deepEqual([a.sitting, a.history[0].close_reason, a.history[0].result], [null, 'forced', -3000]);

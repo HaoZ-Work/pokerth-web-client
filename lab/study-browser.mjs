@@ -16,20 +16,23 @@ const shot = async (n) => {
 };
 try {
   await p.goto(url);
+  await p.click('#tabs a[href="#stats"]');
+  await p.click('#view-stats [data-open=filters]');
   await p.selectOption('#hero', 'PokerLab-QA');
+  await p.click('#filters [data-close]');
   await p.selectOption('#period', 'hour');
   await p.locator('#timeline svg').waitFor();
-  await p.locator('#timeline').scrollIntoViewIfNeeded();
   console.log(await p.locator('#timeline p').innerText());
   await shot('trend');
-  await p.click('.drill-link');
+  await p.click('#tabs a[href="#drill"]');
   await p.selectOption('#depth', '20');
   assert.equal(await p.locator('#matrix button').count(), 169);
+  await p.click('[data-panel=range]');
   await p.getByRole('button', { name: 'A9s', exact: true }).click();
   await p.click('#commit');
   assert.match(await p.locator('#verdict').innerText(), /判断正确/);
+  await p.click('[data-panel=range]');
   await p.click('#toggle');
-  await p.evaluate(() => scrollTo(0, 0));
   await shot('matrix');
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= 390));
   await p.selectOption('#side', 'SB');
@@ -38,7 +41,6 @@ try {
   await p.click('#fold');
   assert.match(await p.locator('#verdict').innerText(), /全押/);
   await p.setViewportSize({ width: 1280, height: 910 });
-  await p.evaluate(() => scrollTo(0, 0));
   await shot('matrixpc');
   assert.deepEqual(errors, []);
   console.log('PASS: timeline and interactive EV grids across mobile and desktop');

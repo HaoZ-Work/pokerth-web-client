@@ -26,6 +26,7 @@ export function cashSettlement(panel, footer, cont, next, hero) {
   let result = meta.sittingNet;
   let equity = account.equity - plan.result + result;
   let stopped = meta.stopReached || plan.stop_reached;
+  const remind = !!meta.stopNow;
   let busy = false;
   let mutated = false;
 
@@ -37,13 +38,14 @@ export function cashSettlement(panel, footer, cont, next, hero) {
     element(row, 'dt', name);
     return element(row, 'dd');
   });
-  const stop = element(panel, 'p', '已达到你定的止损线。可以离桌，也可以继续。');
+  const stop = element(panel, 'p', '已亏 ' + chips(-meta.sittingNet) + '，到了你定的止损线 ' + chips(plan.stop_loss) + '。走不走，你来定。');
   stop.className = 'st-stop';
   stop.role = 'status';
   strip.after(stop);
 
   const leave = element(footer, 'button', '离桌');
   leave.id = 'st-leave';
+  leave.className = 'st-save';
   const buy = element(footer, 'button', '补码');
   const message = element(panel, 'p');
   message.className = 'st-cash-message';
@@ -68,13 +70,12 @@ export function cashSettlement(panel, footer, cont, next, hero) {
   amount.oninput = updateShare;
   const draw = () => {
     [stack, equity, result, -plan.stop_loss].forEach((n, i) => { fields[i].textContent = i >= 2 ? signed(n) : chips(n); });
-    stop.hidden = !stopped;
-    leave.className = stopped ? 'winner-dismiss' : 'st-save';
-    cont.className = stopped ? 'st-save' : 'winner-dismiss';
+    stop.hidden = !remind;
+    fields[3].classList.toggle('reached', stopped);
     cont.hidden = stack <= 0;
     cont.disabled = busy || !!retry;
     leave.disabled = busy;
-    buy.className = stack <= 0 && !stopped ? 'winner-dismiss' : 'st-save';
+    buy.className = stack <= 0 ? 'winner-dismiss' : 'st-save';
     amount.min = String(Math.max(1, 100 * plan.small_blind - stack));
     amount.max = String(Math.min(300 * plan.small_blind, equity) - stack);
     buy.disabled = busy || (!retry && Number(amount.max) < Number(amount.min));

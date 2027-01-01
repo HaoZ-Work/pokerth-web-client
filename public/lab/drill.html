@@ -1,65 +1,7 @@
 <!doctype html>
-<html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>短码单挑 · Poker Lab</title>
-    <link rel="icon" href="/favicon.ico" />
-    <link rel="stylesheet" href="/lab/lab.css" />
-  </head>
-  <body>
-    <header>
-      <nav>
-        <strong><i>♠</i> Poker Lab</strong><small>本地求解器</small><a class="go" href="/">返回手记</a>
-      </nav>
-    </header>
-    <main id="training">
-      <section class="top">
-        <div>
-          <div class="over">PUSH / FOLD</div>
-          <h1>短码单挑</h1>
-        </div>
-        <div class="tools">
-          <select id="side" aria-label="位置">
-            <option value="BB">大盲防守</option>
-            <option value="SB">小盲先手</option>
-          </select>
-          <select id="depth" aria-label="有效筹码"></select>
-        </div>
-      </section>
-      <div class="drill-grid">
-        <article id="quiz">
-          <div class="row"><small id="scene"></small><small id="score"></small></div>
-          <div id="hole"></div>
-          <h2 id="question"></h2>
-          <p id="price"></p>
-          <div id="choices"><button id="fold">弃牌</button><button id="commit"></button></div>
-          <div id="verdict" aria-live="polite"></div>
-          <button id="deal">换一手 →</button>
-        </article>
-        <article class="chartbox">
-          <div class="row">
-            <h2>169 类起手牌</h2>
-            <button id="toggle">显示范围</button>
-          </div>
-          <p id="guide">点格子选牌。右上同花，左下不同花，对角线是对子。</p>
-          <div id="matrix"></div>
-          <p id="legend" hidden>绿色为跟注或全押，灰色为弃牌，金色为接近无差异。</p>
-        </article>
-      </div>
-      <details open>
-        <summary>这道题能告诉我什么？</summary>
-        <p>
-          两人筹码相等，盲注计入筹码，无前注和抽水。小盲只能全押或弃牌，大盲只能跟注或弃牌。以双方接近均衡的策略为参考，将弃牌记为
-          0 BB。EV 表示相对弃牌的平均筹码差额。
-        </p>
-        <p>
-          每对牌类模拟 4,000 次，再做 2,000 轮虚拟对弈。数值为近似，差距小于 0.08 BB
-          视作接近。正常无限注牌桌有更多下注尺度，实际对手的范围也会不同。此处成绩只计本页本次练习，不计入牌桌记录。
-        </p>
-      </details>
-      <footer>Poker Lab · 数学训练　<a href="/">训练手记</a></footer>
-    </main>
-    <script type="module" src="/lab/drill.mjs"></script>
-  </body>
-</html>
+<meta charset="UTF-8" />
+<title>Poker Lab</title>
+<script>
+  // Old address. The page is now a view of the main app.
+  location.replace('/#drill');
+</script>

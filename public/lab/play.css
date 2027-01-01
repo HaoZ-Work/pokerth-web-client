@@ -418,8 +418,13 @@ body #s-connect {
   margin: 0 0 8px;
   padding: 8px;
   color: #762f1d;
-  background: #ffebcf;
+  background: #ffe1b5;
+  border-left: 4px solid #d9782f;
   border-radius: 8px;
+  font-weight: 700;
+}
+.st-account dd.reached {
+  color: #c7533b;
 }
 .st-buy:not([hidden]) {
   display: flex;

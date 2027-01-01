@@ -1,11 +1,12 @@
 import * as checkpoint from './checkpoint.mjs';
 import './roster.mjs';
 import { setup } from './setup.mjs';
+import { accountPage } from './saves.mjs';
 import { drain, upload } from './sync.mjs';
 
 const links = [...document.querySelectorAll('.screen > .header')].map((header) => {
   const a = document.createElement('a');
-  a.href = '/';
+  a.href = '/#hands';
   a.target = '_blank';
   a.rel = 'noopener';
   a.className = 'lab-link';
@@ -100,7 +101,9 @@ window.pokerLab = {
       meta.endStack = end;
       if (server.cfg.cash) {
         meta.sittingNet += meta.net;
-        meta.stopReached ||= meta.sittingNet <= -checkpoint.tablePlan().stop_loss;
+        // Remind once, on the hand that reaches the limit.
+        meta.stopNow = !meta.stopReached && meta.sittingNet <= -checkpoint.tablePlan().stop_loss;
+        meta.stopReached ||= meta.stopNow;
       } else {
         const remaining = server.table.players.filter((p) => p.stack > 0);
         const left = remaining.length;
@@ -121,7 +124,7 @@ window.pokerLab = {
     if (plan) {
       const link = document.createElement('a');
       link.className = 'archive-status';
-      link.href = '/lab/bankroll.html?' + new URLSearchParams({ hero: plan.hero });
+      link.href = accountPage(plan.hero);
       link.textContent = '返回训练账户';
       back.before(link);
     }

@@ -240,9 +240,12 @@ try {
   await p.waitForFunction(() => document.querySelector('#game').value !== '', null, { timeout: 5000 });
   assert.equal(await p.locator('#game').inputValue(), sid + ' / 1');
   await p.reload();
+  await p.click('#view-hands [data-open=filters]');
   await p.selectOption('#hero', 'PokerLab-QA');
   await p.selectOption('#level', level);
   await p.selectOption('#game', sid + ' / 1');
+  await p.click('#filters [data-close]');
+  await p.click('#tabs a[href="#stats"]');
   await p.locator('#finishes:visible').waitFor();
   assert.equal(await p.locator('#stats b').first().innerText(), String(rows.length));
   assert.equal(
@@ -250,12 +253,14 @@ try {
     ((rows.filter((r) => Number(r.net) > 0).length * 100) / rows.length).toFixed(1) + '%',
   );
   await shot('review');
+  await p.click('[data-panel=panel-causes]');
+  assert(await p.locator('#causes').isVisible());
+  await p.click('#tabs a[href="#hands"]');
   await p.locator('.entry').first().click();
   await p.locator('#record h3').first().waitFor();
   assert.match(await p.locator('#record').innerText(), new RegExp('最终第 ' + last.place + ' 名'));
   assert.match(await p.locator('#record').innerText(), level === 'pro' ? /主力训练/ : /规则版/);
   assert(await p.locator('#record .finding').isVisible());
-  assert(await p.locator('#causes').isVisible());
   await shot('record');
   assert.deepEqual(errors, []);
   console.log('PASS', { sid, level, place: last.place, hands: rows.length, allMoves, decisions });

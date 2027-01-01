@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const origin = 'http://127.0.0.1:8787';
 const hero = 'PokerLab-QA';
-const account = origin + '/lab/bankroll.html?hero=' + hero;
+const account = origin + '/?hero=' + hero;
 const shots = process.env.LAB_SHOTS;
 if (shots) await mkdir(shots, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined });
@@ -73,14 +73,24 @@ try {
   }
   const plan = page.locator('#bank-sitting-form');
   await shot('simple');
-  await page.locator('#bank-more summary').click();
-  await plan.locator('[name=small_blind]').selectOption('5');
+  // The defaults are ready, and the whole page fits the screen without scrolling.
+  assert.deepEqual(await plan.evaluate(({ elements: f }) =>
+    [f.kind.value, f.small_blind.value, f.players.value, f.buy_in.value, f.stop_loss.value]), ['cash', '10', '8', '150', '500']);
+  for (const view of ['account', 'hands', 'stats', 'drill', 'play']) {
+    await page.locator('#tabs a[href="#' + view + '"]').click();
+    await page.locator('#view-' + view).waitFor();
+    assert.equal(await page.locator('.view:visible').count(), 1);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= 390 &&
+      document.documentElement.scrollHeight <= innerHeight), view);
+  }
+  await page.goto(origin + '/lab/bankroll.html?hero=' + hero);
+  await page.waitForURL(account);
+  await plan.getByText('5/10', { exact: true }).click();
   await plan.locator('[name=players]').selectOption('2');
-  await plan.locator('[name=buy_in]').press('Home');
+  await plan.locator('[name=buy_in]').selectOption('50');
   await plan.locator('[name=stop_loss]').fill('5');
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= 390));
   await shot('plan');
-  await plan.getByRole('button', { name: '开始本次训练' }).click();
+  await plan.getByRole('button', { name: '开始训练' }).click();
   await page.waitForSelector(live);
   const sitting = (await ledger()).sitting.id;
   const first = await game();
@@ -104,7 +114,9 @@ try {
   assert.deepEqual(await game(), first);
   await page.click(live);
   await page.locator('.st-stop').waitFor();
-  assert.match(await page.locator('.st-stop').innerText(), /达到你定的止损线/);
+  assert.match(await page.locator('.st-stop').innerText(), /已亏 5，到了你定的止损线 5。走不走，你来定/);
+  // A reminder only: the main button still continues.
+  assert.equal(await page.locator('.winner-dismiss').innerText(), '继续 ▶');
   assert(await page.getByRole('button', { name: '继续 ▶' }).isVisible());
   assert.match(await page.locator('.st-account').innerText(), /桌上筹码\s*495/);
   assert.equal(await page.locator('.st-lines').getByText(/出局|筹码第/).count(), 0);
@@ -142,6 +154,9 @@ try {
   const result = page.locator('.st-account');
   await result.waitFor();
   assert.match(await result.innerText(), /桌上筹码\s*0/);
+  // One reminder is enough. Later hands only colour the limit.
+  assert(!(await page.locator('.st-stop').isVisible()));
+  assert(await page.locator('.st-account dd.reached').isVisible());
   assert.equal(await page.getByRole('button', { name: '继续 ▶' }).count(), 0);
   await archiveCount(sitting, 2);
   await page.getByRole('button', { name: '保存退出' }).click();
@@ -166,6 +181,15 @@ try {
   await page.waitForURL(account);
   await page.locator('#bank-plan').waitFor();
   assert.equal((await ledger()).sitting, null);
+  assert.equal(await page.locator('[name=stop_loss]').inputValue(), '5');
+  await page.locator('#tabs a[href="#account"]').click();
+  await shot('account');
+  for (const b of (await ledger()).sealed.slice(0, 1)) {
+    const old = page.locator('#bank-reviews details').first();
+    await old.locator('summary').click();
+    assert.match(await old.locator('summary').innerText(), /封存净值/);
+    assert.equal(await old.locator('.bank-review').innerText(), b.review);
+  }
   await page.locator('#bank-history a').first().click();
   await page.waitForURL(/mode=cash/);
   await page.locator('#list .entry').first().waitFor();
@@ -174,10 +198,9 @@ try {
 
   await page.goto(account);
   const sngPlan = page.locator('#bank-sitting-form');
-  await sngPlan.locator('[name=kind]').selectOption('sng');
-  await page.locator('#bank-more summary').click();
+  await sngPlan.getByText('锦标赛', { exact: true }).click();
   await sngPlan.locator('[name=players]').selectOption('6');
-  await sngPlan.getByRole('button', { name: '开始本次训练' }).click();
+  await sngPlan.getByRole('button', { name: '开始训练' }).click();
   await page.waitForFunction(() => window.PthState?.handNum === 1);
   const sng = (await ledger()).sitting;
   assert.equal(sng.kind, 'sng');

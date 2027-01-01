@@ -21,11 +21,12 @@ function allSaves() {
 }
 export const sittingSave = (id) => allSaves().find((s) => s.cfg.sitting === id);
 export const playSitting = (id) => '/play?go=train&sitting=' + id;
-export const accountPage = (hero) => '/lab/bankroll.html' + (hero ? '?' + new URLSearchParams({ hero }) : '');
-export function displaySaves() {
+export const accountPage = (hero) => '/' + (hero ? '?' + new URLSearchParams({ hero }) : '');
+// The running account table has its own card. `skip` says which saves are shown there.
+export function displaySaves(skip = () => false) {
   const target = document.getElementById('saves');
   if (!target) return;
-  const saves = allSaves();
+  const saves = allSaves().filter((s) => !skip(s.cfg.sitting));
   target.hidden = !saves.length;
   target.replaceChildren();
   for (const s of saves.sort((a, b) => b.updated - a.updated)) {
@@ -41,12 +42,12 @@ export function displaySaves() {
       (s.wait
         ? '等待结算确认'
         : { preflop: '翻牌前', flop: '翻牌', turn: '转牌', river: '河牌' }[s.table.h.street] || '进行中');
-    detail.textContent = '此浏览器存档 · ' + new Date(s.updated).toLocaleString('zh-CN', { hour12: false });
+    detail.textContent = '未打完 · ' + new Date(s.updated).toLocaleString('zh-CN', { hour12: false });
     copy.append(title, detail);
     const link = document.createElement('a');
     link.className = 'go';
     link.href = s.cfg.sitting ? playSitting(s.cfg.sitting) : '/play?go=train&resume=' + encodeURIComponent(s.sid + '.' + s.game);
-    link.textContent = '继续牌局 →';
+    link.textContent = '继续';
     const dismiss = document.createElement('button');
     dismiss.className = 'forget-save';
     dismiss.textContent = '×';
