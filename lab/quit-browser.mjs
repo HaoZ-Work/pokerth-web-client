@@ -62,7 +62,7 @@ try {
   assert.equal((await post('', { hero })).status(), 200);
   await start('cash');
   let s = (await ledger()).sitting;
-  assert.deepEqual([s.kind, s.players, s.small_blind, s.buy_in, s.stop_loss], ['cash', 8, 10, 2000, 2000]);
+  assert.deepEqual([s.kind, s.players, s.small_blind, s.buy_in, s.stop_loss], ['cash', 8, 10, 3000, 3000]);
   await page.waitForTimeout(700);
   await page.click('#lab-pause');
   assert.match(await page.locator('#lab-quit').innerText(), /带回 [\d,]+ 筹码，本次盈亏/);
@@ -87,46 +87,75 @@ try {
   const before = await page.evaluate(() => {
     const { server } = window.pokerLab.cashContext();
     server.table.players[3].until = 1;
+    // The seat is taken again after the next hand.
+    const rng = server.rng;
+    server._turnover = ((turn) => function () {
+      this.rng = () => 0.25;
+      turn.call(this);
+      this.rng = rng;
+      const p = this.table.players[3];
+      if (!p.in) p.back = this.table.handNum + 1;
+    })(server._turnover);
     return server.players.map((p) => p.name);
   });
   const fold = async () => {
     await page.locator(live + ', .settle').first().waitFor();
     if (!(await page.isVisible('.settle'))) await page.locator(live).first().click();
-    await page.locator('.settle').waitFor();
+    // Seven opponents may still play all four streets at the normal pace.
+    await page.locator('.settle').waitFor({ timeout: 75000 });
   };
   await fold();
   await page.locator('.winner-dismiss').click();
   await page.locator('#app-toast').waitFor();
-  assert(/离桌，.+ 坐下/.test(await page.locator('#app-toast').innerText()));
+  const text = await page.locator('#app-toast').innerText();
+  assert(/离桌$/.test(text) && !/坐下/.test(text), text);
   await page.waitForFunction(() => window.PthState.handNum === 2);
   await page.waitForTimeout(500);
   await shot('turnover');
   const note = await page.locator('#app-toast').boundingBox(), actions = await page.locator('#g-actions').boundingBox();
   assert(note.y + note.height < actions.y, 'the notice must not cover the action buttons');
-  const after = await page.evaluate(() => window.pokerLab.cashContext().server.players.map((p) => p.name));
-  assert.deepEqual(after.map((n, i) => n === before[i]), before.map((_, i) => i !== 3));
-  assert((await page.locator('#s-game').innerText()).includes(after[3]), 'the new name is on the table');
-  // The change survives saving.
+  const names = () => page.evaluate(() => window.pokerLab.cashContext().server.players.map((p) => p.name));
+  const ghost = () => page.evaluate(() => [window.PthState.seatData[4].gone, document.querySelectorAll('.seat-ghost').length]);
+  const vacant = await names();
+  assert.deepEqual(vacant, before.map((n, i) => (i === 3 ? '空位' : n)));
+  assert.deepEqual(await ghost(), [true, 1]);
+  // The empty seat survives saving.
   await page.click('#lab-pause');
   await press('保存，下次继续');
   await page.waitForURL(account);
   await page.locator('#bank-current a.go').click();
   await page.waitForFunction(() => window.PthState?.handNum === 2 && window.pokerLab.cashContext().server);
-  assert.deepEqual(await page.evaluate(() => window.pokerLab.cashContext().server.players.map((p) => p.name)), after);
+  assert.deepEqual(await page.evaluate(() => window.pokerLab.cashContext().server.players.map((p) => p.name)), vacant);
+  await page.waitForTimeout(500);
+  assert.deepEqual(await ghost(), [true, 1]);
+  await shot('vacant');
+  // Somebody sits down for the third hand.
+  await page.evaluate(() => { window.pokerLab.cashContext().server.table.players[3].back = 2; });
+  await fold();
+  assert.equal(await page.locator('.st-person').count(), 7);
+  await page.locator('.winner-dismiss').click();
+  await page.waitForFunction(() => window.PthState.handNum === 3);
+  assert.match(await page.locator('#app-toast').innerText(), /坐下/);
+  await page.waitForTimeout(500);
+  const after = await names();
+  assert(after[3] !== '空位' && after[3] !== before[3]);
+  assert.deepEqual(await ghost(), [false, 0]);
+  await shot('joined');
   await page.click('#lab-pause');
   await press('打完这手再离桌');
   await page.locator(live + ', #bank-plan:visible').first().waitFor();
   if (await page.isVisible(live)) await page.locator(live).first().click();
-  await page.waitForURL(account);
+  await page.waitForURL(account, { timeout: 75000 });
   a = await ledger();
-  assert.deepEqual([a.sitting, a.history[0].close_reason, a.history[0].hands], [null, 'left', 2]);
+  assert.deepEqual([a.sitting, a.history[0].close_reason, a.history[0].hands], [null, 'left', 3]);
   // Each hand is archived with the names that played it.
   const overview = await (await context.request.get(origin + '/api/overview')).json();
   const rows = overview.filter((h) => Number(h.sitting_id) === a.history[0].id);
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 3);
   for (const h of rows) {
-    const detail = JSON.stringify(await (await context.request.get(origin + '/api/hands/' + h.id)).json());
-    assert(detail.includes(h.num === 1 ? before[3] : after[3]) && !detail.includes(h.num === 1 ? after[3] : before[3]), 'hand ' + h.num);
+    const { players } = await (await context.request.get(origin + '/api/hands/' + h.id)).json();
+    assert.equal(players.find((p) => p.seat === 4)?.player, [before[3], undefined, after[3]][h.num - 1], 'hand ' + h.num);
+    assert.equal(h.n, h.num === 2 ? 7 : 8);
   }
   await shot('account');
 
@@ -142,7 +171,7 @@ try {
   assert.deepEqual([a.sitting, a.history[0].close_reason, a.history[0].result], [null, 'forced', -3000]);
   assert.equal(await saves(), 0);
   assert.deepEqual(errors, []);
-  console.log('PASS: standard setup, quit free practice, cash table and tournament, an opponent replaced');
+  console.log('PASS: standard setup, quit free practice, cash table and tournament, a seat emptied and taken again');
 } finally {
   await shot('last').catch(() => {});
   await browser.close();

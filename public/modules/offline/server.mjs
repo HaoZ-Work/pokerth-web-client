@@ -17,7 +17,7 @@ import { createAchievements } from '../achievements/index.mjs';
 import { t } from '../i18n.mjs';
 import { botFaceUrl, botFaceKind } from './bot-faces.mjs';
 import { rivalUnlock } from './rivals.mjs';
-import { cashSeat, departure, stay } from './cash-seats.mjs';
+import { cashSeat, departure, stay, vacancy } from './cash-seats.mjs';
 import { tourney } from './tourney.mjs';
 
 const GS  = { preflop:0, flop:1, turn:2, river:3 };
@@ -319,25 +319,43 @@ export class FakeServer {
     if(b.skill==='pro')conf.ask=this.askSolver;
     return conf;
   }
-  // Cash table between hands: players get up and others take their seats.
+  // Cash table between hands: players get up, and sooner or later others sit
+  // down. At least half of the opponents' seats stay taken.
   _turnover(){
     const t=this.table, bb=2*this.cfg.smallBlind, changes=[];
+    const bots=t.players.filter(p=>p.isBot), least=Math.ceil(bots.length/2);
     t.players.forEach((p,i)=>{
-      const why = p.isBot && departure(p, t.handNum, bb, this.rng);
-      if(!why) return;
-      const old=this.players[i];
-      if(this.cfg.mixed){ const ids=Object.keys(styles); this.masterSeats[p.id-2]=ids[Math.floor(this.rng()*ids.length)]; }
-      const b=this._pickBot(p.id), own=cashSeat(b.arch, this.rng);
-      const had=p.stack;
-      this._used.delete(old.name);
-      this.players[i]=b;
-      this.botCfg[b.id]=this._botConf(b);
-      Object.assign(p, { name:b.name, ...own, stack:Math.round(own.stack*bb), until:t.handNum+stay(this.rng) });
-      t.forget(p.id);
-      this._info(b.id);
-      changes.push({ why, left:old.name, had, joined:b.name, stack:p.stack });
+      if(!p.isBot) return;
+      if(!p.in){
+        if(t.handNum>=p.back) changes.push(this._sit(p,i));
+        return;
+      }
+      if(!departure(p, t.handNum, bb, this.rng)) return;
+      const { name }=this.players[i], left={ left:name, had:p.stack };
+      const gap=bots.filter(q=>q.in).length>least ? vacancy(this.rng) : 0;
+      if(gap){
+        Object.assign(p, { in:false, stack:0, back:t.handNum+gap });
+        this._vacate(p.id);
+        this.players[i]={ ...this.players[i], name:'空位', avatar:'', empty:true };
+        this._info(p.id);
+        changes.push(left);
+      } else changes.push({ ...left, ...this._sit(p,i) });
+      this._used.delete(name);
     });
     if(changes.length) globalThis.pokerLab?.seatChange?.(changes);
+  }
+  _vacate(id){ this._send('GamePlayerLeft',[[1,0,this.gameId],[2,0,id],[3,0,0]]); }
+  _sit(p,i){
+    const t=this.table;
+    if(this.cfg.mixed){ const ids=Object.keys(styles); this.masterSeats[p.id-2]=ids[Math.floor(this.rng()*ids.length)]; }
+    const b=this._pickBot(p.id), own=cashSeat(b.arch, this.rng);
+    this.players[i]=b;
+    this.botCfg[b.id]=this._botConf(b);
+    Object.assign(p, { name:b.name, ...own, stack:Math.round(own.stack*2*this.cfg.smallBlind), until:t.handNum+stay(this.rng) });
+    t.forget(p.id);
+    this._info(b.id);
+    if(!p.in){ p.in=true; this._send('GamePlayerJoined',[[1,0,this.gameId],[2,0,b.id],[3,0,0]]); }
+    return { joined:b.name, stack:p.stack };
   }
   // The player wants to go. Folding also rushes the rest of the hand.
   leaveAfterHand(fold){
@@ -352,6 +370,9 @@ export class FakeServer {
     // map globale (le protocole PlayerInfoReply ne transporte que les avatars
     // image pokerth.net). Le client l'affiche à la place du jeton par défaut
     // pour donner un visage distinct à chaque bot (narmod 19/07).
+    if (p.empty && typeof window !== 'undefined') {
+      for (const m of [window._offlineBotAv, window._offlineBotFace]) if (m) delete m[id];
+    }
     if (p.isBot && p.avatar && typeof window !== 'undefined') {
       try { (window._offlineBotAv || (window._offlineBotAv = {}))[id] = p.avatar; } catch(e){}
       // « Les Rivaux » (2.1.12-web.25): studio portrait shown instead of the emoji
@@ -501,7 +522,7 @@ export class FakeServer {
     if(this.stopped) return;
     if(this._reactN >= (this._reactCap||2)) return;
     // Liste des bots encore en vie à la table.
-    const bots = (this.players||[]).filter(p=>p.isBot && p.id!==this.meId
+    const bots = (this.players||[]).filter(p=>p.isBot && !p.empty && p.id!==this.meId
       && !(this._kickPending && this._kickPending.has(p.id)));
     if(!bots.length) return;
     if(this._rrng() >= 0.08) return;   // ~8 % : un « blanc social » par-ci par-là

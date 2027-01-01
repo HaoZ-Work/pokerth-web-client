@@ -257,6 +257,7 @@ export function restoreTable(server, s) {
   button.disabled = false;
   // Replay only public messages of this hand. Do not execute past bets again.
   server.replaying = true;
+  for (const p of s.roster) if (p.empty) server._vacate(p.id);
   for (const event of log) server._onEngine(event);
   for (const [id, conf] of Object.entries(s.bots)) Object.assign(server.botCfg[id], conf);
   server._roAcc = 0;

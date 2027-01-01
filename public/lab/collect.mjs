@@ -41,8 +41,10 @@ window.pokerLab = {
   // Opponents who left a cash table and the players who took their seats.
   seatChange(changes) {
     const n = (x) => x.toLocaleString('zh-CN');
-    window.showToast(changes.map((c) => c.left + (c.had ? ' 带着 ' + n(c.had) + ' 离桌' : ' 输光离桌') + '，' +
-      c.joined + ' 带 ' + n(c.stack) + ' 坐下').join('；'), { icon: '⇄', duration: 6000 });
+    window.showToast(changes.map((c) => [
+      c.left && c.left + (c.had ? ' 带着 ' + n(c.had) + ' 离桌' : ' 输光离桌'),
+      c.joined && c.joined + ' 带 ' + n(c.stack) + ' 坐下',
+    ].filter(Boolean).join('，')).join('；'), { icon: '⇄', duration: 6000 });
     document.getElementById('app-toast').classList.add('lab-seat-note');
   },
   handTime: () => meta?.started || Date.now(),
@@ -58,10 +60,10 @@ window.pokerLab = {
     if (ev.type === 'handStart') {
       const t = server.table;
       const bots = server.players
-        .filter((p) => p.isBot)
+        .filter((p) => p.isBot && !p.empty)
         .map(({ id, name, skill, arch }) => {
           const { hands, entered, raises } = t.observations[id];
-          return { name, skill, arch, prior: { hands, entered, raises } };
+          return { seat: id, name, skill, arch, prior: { hands, entered, raises } };
         });
       const levels = new Set(bots.map((b) => b.skill));
       const accountMeta = server.cfg.sitting ? { sitting: server.cfg.sitting } : {};
@@ -195,7 +197,8 @@ window.pokerLab = {
       game = rec._curGame;
     // The log names the players of the first hand. At a cash table they change.
     const players = rec.players.filter((p) => p.uniqueGameID === hand.uniqueGameID)
-      .map((p) => (meta.cash && p.seat > 1 ? { ...p, player: meta.bots[p.seat - 2].name } : p));
+      .filter((p) => !meta.cash || p.seat === 1 || meta.bots.some((b) => b.seat === p.seat))
+      .map((p) => (meta.cash && p.seat > 1 ? { ...p, player: meta.bots.find((b) => b.seat === p.seat).name } : p));
     const packet = { source: 'live', sid, at: meta.started, meta, game, players, hand, actions };
     try {
       localStorage.setItem(

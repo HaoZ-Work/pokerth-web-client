@@ -510,3 +510,20 @@ body #s-connect {
   max-width: min(84vw, 420px);
   pointer-events: none;
 }
+#s-game .seat.seat-ghost {
+  opacity: 0.6;
+}
+#s-game .seat.seat-ghost > * {
+  opacity: 0.25;
+}
+#s-game .seat.seat-ghost::after {
+  content: '空位' !important;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  color: #fff;
+  font: 600 14px system-ui;
+}

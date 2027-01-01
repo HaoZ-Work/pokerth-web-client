@@ -10,6 +10,8 @@ const habits = {
 };
 // Hands a player stays: at least 15, about 80 on average.
 export const stay = (rng) => 15 + Math.round(-65 * Math.log(1 - rng()));
+// Hands a seat stays empty. Now and then somebody is already waiting for it.
+export const vacancy = (rng) => (rng() < 0.2 ? 0 : 1 + Math.round(-14 * Math.log(1 - rng())));
 // Why an opponent gets up before the next hand, or null to stay.
 export function departure(p, hands, bb, rng) {
   if (p.until == null) return null;

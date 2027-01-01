@@ -61,6 +61,11 @@ window._refreshOwnCards = function () {
   try { if (S.seats.length) window.renderSeats(); } catch (e) {}
 };
 
+// Seat positions are relative to the table, flying pieces and the pot to the window.
+function _tableOrigin() {
+  const zone = document.getElementById('g-table-zone');
+  return zone ? zone.getBoundingClientRect() : { left: 0, top: 0 };
+}
 // ── Distribution des cartes ──
 function animateCardDeal() {
   // Option avancée « Animation de la distribution » (web, défaut ON) —
@@ -68,7 +73,7 @@ function animateCardDeal() {
   // L'interrupteur admin (deal_anim) prime sur le choix du joueur.
   try { if (window._pthFeatureOff && window._pthFeatureOff.deal_anim) return; if (localStorage.getItem('pth_deal_anim') === '0') return; } catch (e) {}
   if (!S._lastPixPos.length) return;
-  var cx = S._potCenter.x, cy = S._potCenter.y;
+  var at = _tableOrigin(), cx = S._potCenter.x, cy = S._potCenter.y;
   if (!cx) return;
   // Cibles : uniquement les sièges réellement servis cette main. pixPos est
   // aligné 1:1 sur la liste de pids publiée par le renderer (_lastPixPids) ;
@@ -103,8 +108,8 @@ function animateCardDeal() {
           el.style.opacity = '1';
           document.body.appendChild(el);
           requestAnimationFrame(function() {
-            el.style.left = (pos.left - 13) + 'px';
-            el.style.top  = (pos.top  - 18) + 'px';
+            el.style.left = (at.left + pos.left - 13) + 'px';
+            el.style.top  = (at.top + pos.top  - 18) + 'px';
             el.style.transform = 'rotate(0deg) scale(1)';
           });
           setTimeout(function() {
@@ -128,11 +133,12 @@ function animateChipToPot(pid, amount) {
   var from = S._lastPixPos[seatIdx];
   var to   = S._potCenter;
   if (!to.x) return;
+  var at = _tableOrigin();
   var el = document.createElement('div');
   el.className = 'fly-chip';
   el.textContent = amount > 999 ? (amount/1000).toFixed(1)+'k' : amount;
-  el.style.left = (from.left - 10) + 'px';
-  el.style.top  = (from.top  - 10) + 'px';
+  el.style.left = (at.left + from.left - 10) + 'px';
+  el.style.top  = (at.top + from.top  - 10) + 'px';
   document.body.appendChild(el);
   requestAnimationFrame(function() {
     el.style.left = (to.x - 10) + 'px';

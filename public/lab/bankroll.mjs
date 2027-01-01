@@ -147,10 +147,10 @@ function render() {
 
 const form = $('bank-sitting-form');
 let attempt, lastDefault;
-// Start from the last table. A new player gets eight seats at 10/20.
+// Start from the last table. A new player gets eight seats at 10/20 and brings 3,000.
 let last = {};
 try {
-  last = JSON.parse(localStorage.getItem('lab.plan')) ?? {};
+  last = JSON.parse(localStorage.getItem('lab.plan.v2')) ?? {};
 } catch {}
 for (const k of ['kind', 'small_blind', 'buy_in']) if (last[k]) form.elements[k].value = last[k];
 // A hidden field cannot show its own error.
@@ -209,7 +209,7 @@ form.onsubmit = (e) => {
     const s = await bankrollRequest('/sittings', { ...data, key: attempt.key });
     const { kind, small_blind, players } = data;
     try {
-      localStorage.setItem('lab.plan', JSON.stringify({ kind, small_blind, players, buy_in: form.elements.buy_in.value }));
+      localStorage.setItem('lab.plan.v2', JSON.stringify({ kind, small_blind, players, buy_in: form.elements.buy_in.value }));
     } catch {}
     location.href = playSitting(s.id);
   });

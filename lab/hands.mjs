@@ -172,7 +172,7 @@ export async function insertHands(pool, rows) {
             others.some((n) => !Number.isSafeInteger(n) || n < 0) ||
             net > others.reduce((sum, n) => sum + n, 0) ||
             (meta.endStack !== undefined && meta.endStack !== before + net) ||
-            (s.kind === 'cash' && (values[8] !== 2 * s.small_blind || seats !== s.players)))
+            (s.kind === 'cash' && (values[8] !== 2 * s.small_blind || seats > s.players)))
           throw Error('invalid account hand');
       }
       if (s?.kind === 'cash') values[17] = null;

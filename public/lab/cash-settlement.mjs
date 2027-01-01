@@ -129,7 +129,7 @@ export function cashSettlement(panel, footer, cont, next, hero) {
     form.hidden = !form.hidden;
     if (form.hidden) return;
     if (retry) amount.value = retry.amount;
-    else amount.value = Math.max(Number(amount.min), Math.min(Number(amount.max), 200 * plan.small_blind - stack));
+    else amount.value = Math.max(Number(amount.min), Math.min(Number(amount.max), plan.first_buy_in - stack));
     amount.readOnly = !!retry;
     updateShare();
     amount.focus();
